@@ -1,6 +1,14 @@
 # Backend Lambda — práctica 4
 
-Fuente: [lambda_function.py](lambda_function.py). Dependencias declaradas: [requirements.txt](requirements.txt). Paquete para desplegar: [lambda_deployment_p3.zip](lambda_deployment_p3.zip).
+Fuente: [lambda_function.py](lambda_function.py). Dependencias con versiones fijadas: [requirements.txt](requirements.txt).
+
+El paquete para desplegar no se versiona. Se genera con:
+
+```powershell
+python tools/empaquetar_lambda.py
+```
+
+Deja `lambda/build/lambda_deployment.zip` e imprime su `CodeSha256`, el mismo valor que muestra la consola de Lambda: si coinciden, lo desplegado es este código.
 
 El código corresponde a la práctica 4. El contrato está en [docs/practica4/CONTRATO.md](../docs/practica4/CONTRATO.md) y los pasos de despliegue en [docs/practica4/GUIA_AWS.md](../docs/practica4/GUIA_AWS.md). La versión desplegada y probada en la práctica 3 se conserva en la etiqueta de git `practica3-entrega`.
 

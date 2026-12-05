@@ -2,11 +2,22 @@
 
 import ast
 import json
+import subprocess
 import zipfile
 from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _versionado(ruta):
+    """True si git sigue el archivo (sin git, se supone que no)."""
+    try:
+        r = subprocess.run(["git", "ls-files", "--error-unmatch", ruta], cwd=ROOT,
+                           capture_output=True)
+    except OSError:
+        return False
+    return r.returncode == 0
 
 
 class StaticContract(unittest.TestCase):
@@ -103,11 +114,21 @@ class StaticContract(unittest.TestCase):
         self.assertIn("WHERE NOT isUndefined(current.state.reported)", plantilla)
 
     def test_deployment_zip_matches_source(self):
+        # El paquete no se versiona: se genera con tools/empaquetar_lambda.py.
+        paquete = ROOT / "lambda" / "build" / "lambda_deployment.zip"
+        if not paquete.exists():
+            self.skipTest("sin paquete: corran python tools/empaquetar_lambda.py")
         # splitlines() ignora la diferencia entre finales de linea CRLF y LF.
         source = (ROOT / "lambda" / "lambda_function.py").read_bytes().splitlines()
-        with zipfile.ZipFile(ROOT / "lambda" / "lambda_deployment_p3.zip") as package:
+        with zipfile.ZipFile(paquete) as package:
             packaged = package.read("lambda_function.py").splitlines()
         self.assertEqual(source, packaged)
+
+    def test_zip_de_despliegue_no_se_versiona(self):
+        ignorados = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+        self.assertIn("*.zip", ignorados)
+        self.assertFalse((ROOT / "lambda" / "lambda_deployment_p3.zip").exists()
+                         and _versionado("lambda/lambda_deployment_p3.zip"))
 
     def test_binding_ops_present(self):
         source = (ROOT / "lambda" / "lambda_function.py").read_text(encoding="utf-8")

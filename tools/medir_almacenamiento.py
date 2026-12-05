@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """RNF de la P4: integridad y latencia del almacenamiento en DynamoDB.
 
-Integridad = lecturas guardadas en DynamoDB / reportes que AWS aceptó en la ventana.
-Los reportes aceptados se cuentan en el log de grabar_rnf.py (línea
-"[SHADOW] reported aceptado"). Las lecturas se leen de DynamoDB o de un JSON exportado.
+Integridad = reportes aceptados por AWS que tienen su lectura en DynamoDB / reportes
+aceptados en la ventana. Los reportes aceptados salen del log de grabar_rnf.py (línea
+"[SHADOW] reported aceptado"); las lecturas, de DynamoDB o de un archivo exportado.
+
+Cada reporte se cruza uno a uno con una lectura: la hora del log (reloj de la PC) con
+ts_iot (hora en que la regla recibió el mensaje), en orden y con una tolerancia. Así una
+lectura de más no compensa un reporte perdido. Las lecturas sin reporte se listan con
+su causa probable (antes de abrir o después de cerrar el log).
 
 Latencia = ts_guardado - ts_dispositivo (si el ESP32 lo envía) o - ts_iot (hora en
 que la regla recibió el mensaje). El script indica cuál usó.
@@ -91,6 +96,37 @@ def epoch_de_sk(sk):
     return datetime.fromisoformat(sk.split("#")[1].replace("Z", "+00:00")).timestamp()
 
 
+def hora_lectura(item):
+    """Hora de la lectura en AWS: ts_iot si existe; si no, la fecha de la sk."""
+    if item.get("ts_iot") not in (None, ""):
+        return float(item["ts_iot"]) / 1000
+    return epoch_de_sk(item["sk"])
+
+
+def emparejar(aceptados, horas, tolerancia):
+    """Cruza en orden cada reporte aceptado con la lectura más próxima.
+
+    Devuelve (pares, reportes_sin_lectura, lecturas_sin_reporte). Los pares guardan
+    la diferencia hora_log - hora_lectura en segundos.
+    """
+    rep, lec = sorted(aceptados), sorted(horas)
+    i = j = 0
+    pares, sin_lectura, sin_reporte = [], [], []
+    while i < len(rep) and j < len(lec):
+        d = rep[i] - lec[j]
+        if abs(d) <= tolerancia:
+            pares.append(d)
+            i += 1
+            j += 1
+        elif d > 0:
+            sin_reporte.append(lec[j])
+            j += 1
+        else:
+            sin_lectura.append(rep[i])
+            i += 1
+    return pares, sin_lectura + rep[i:], sin_reporte + lec[j:]
+
+
 def resumen(valores):
     v = sorted(valores)
     p95 = v[min(len(v) - 1, int(round(0.95 * (len(v) - 1))))]
@@ -109,6 +145,8 @@ def main(argv=None):
     ap.add_argument("--hasta", help="ISO-8601 UTC; por defecto, la última línea del log")
     ap.add_argument("--margen", type=float, default=10.0,
                     help="segundos extra al final de la ventana para lecturas en tránsito")
+    ap.add_argument("--tolerancia", type=float, default=3.0,
+                    help="segundos máximos entre la línea del log y ts_iot para emparejar")
     ap.add_argument("--objetivo-integridad", type=float, default=99.0)
     ap.add_argument("--objetivo-latencia-ms", type=float, default=5000.0)
     a = ap.parse_args(argv)
@@ -134,13 +172,22 @@ def main(argv=None):
     print(f"Lecturas en DynamoDB:             {len(lecturas)}")
     ok = True
     if aceptados:
-        integridad = 100.0 * min(len(lecturas), len(aceptados)) / len(aceptados)
+        pares, sin_lectura, sin_reporte = emparejar(aceptados, [hora_lectura(i) for i in lecturas],
+                                                    a.tolerancia)
+        print(f"Emparejados uno a uno:            {len(pares)} de {len(aceptados)} reportes "
+              f"(tolerancia {a.tolerancia:.0f} s)")
+        integridad = 100.0 * len(pares) / len(aceptados)
         cumple = integridad >= a.objetivo_integridad
         ok &= cumple
         print(f"Integridad: {integridad:.2f} % (objetivo >= {a.objetivo_integridad} %) -> "
               f"{'CUMPLE' if cumple else 'NO CUMPLE'}")
-        if len(lecturas) > len(aceptados):
-            print("  Aviso: hay más lecturas que reportes aceptados. ¿Ventana o log incompletos?")
+        for t in sin_lectura:
+            print(f"  Reporte sin lectura: {iso(t)}")
+        fin_log, ini_log = log[-1][0], log[0][0]
+        for t in sin_reporte:
+            causa = ("después de cerrar el log" if t > fin_log else
+                     "antes de abrir el log" if t < ini_log else "sin línea 'reported aceptado' en el log")
+            print(f"  Lectura sin reporte en el log: {iso(t)} ({causa})")
 
     origen = "ts_dispositivo" if any("ts_dispositivo" in i for i in lecturas) else "ts_iot"
     lat = [float(i["ts_guardado"]) - float(i[origen]) for i in lecturas

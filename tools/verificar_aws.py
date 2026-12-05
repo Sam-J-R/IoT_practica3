@@ -31,7 +31,8 @@ from datetime import datetime
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-ZIP = RAIZ / "lambda" / "lambda_deployment_p3.zip"
+# Lo genera tools/empaquetar_lambda.py; no se versiona.
+ZIP = RAIZ / "lambda" / "build" / "lambda_deployment.zip"
 # Atributos que ya no se usan: los de la P3 y los que se quitaron en la P4
 # (luz_adc -> nivel_luz; desired.origen_led). Los borra shadow-migracion-practica4.json.
 ATRIBUTOS_P3 = ("cubierta", "sensor_raw", "luz_adc", "origen_led@desired")
@@ -156,7 +157,7 @@ class Verificador:
         if ZIP.exists():
             local = base64.b64encode(hashlib.sha256(ZIP.read_bytes()).digest()).decode()
             self.anotar("Lambda", "código desplegado = ZIP del repositorio", cfg.get("CodeSha256") == local,
-                        "" if cfg.get("CodeSha256") == local else "suban lambda/lambda_deployment_p3.zip otra vez")
+                        "" if cfg.get("CodeSha256") == local else "suban lambda/build/lambda_deployment.zip otra vez")
         rol = cfg.get("Role", "").split("/")[-1]
         if rol:
             self.rol_lambda(rol)

@@ -77,6 +77,22 @@ class ToolsTests(unittest.TestCase):
         self.assertIn("max=1000 ms", out)
         self.assertEqual(codigo, 0, out)
 
+    def test_una_lectura_de_mas_no_compensa_un_reporte_perdido(self):
+        log = self.dir / "log.csv"
+        escribir_log(log, [("serie", T0 + 60 * i, "[SHADOW] reported aceptado ms=1") for i in range(1, 11)])
+        # Falta la lectura del reporte 5; sobra una 5 s después de cerrar el log.
+        horas = [T0 + 60 * i for i in range(1, 11) if i != 5] + [T0 + 605]
+        items = [{"sk": {"S": "lectura#" + iso(t)}, "ts_iot": {"N": str(int(t * 1000))},
+                  "ts_guardado": {"N": str(int(t * 1000) + 300)}} for t in horas]
+        (self.dir / "items.json").write_text(json.dumps({"Items": items}))
+        codigo, out = correr(medir_almacenamiento.main,
+                             ["--log", str(log), "--items", str(self.dir / "items.json")])
+        self.assertIn("Emparejados uno a uno:            9 de 10", out)
+        self.assertIn("Integridad: 90.00 %", out)
+        self.assertIn("Reporte sin lectura", out)
+        self.assertIn("después de cerrar el log", out)
+        self.assertEqual(codigo, 1)
+
     def test_integridad_insuficiente_devuelve_error(self):
         log = self.dir / "log.csv"
         escribir_log(log, [("serie", T0 + i, "[SHADOW] reported aceptado ms=1") for i in range(10)])

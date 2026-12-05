@@ -14,11 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tests.fake_vinculaciones import TablaVinculaciones  # noqa: E402
 
-# El SDK del ZIP resuelve sus clases al deserializar cada evento: se importa una
-# vez, fuera de patch.dict, para que las clases no se descarten entre pruebas.
-_SDK = str(ROOT / "lambda/lambda_deployment_p3.zip")
-if _SDK not in sys.path:
-    sys.path.append(_SDK)
+# El SDK resuelve sus clases al deserializar cada evento: se importa una vez,
+# fuera de patch.dict, para que las clases no se descarten entre pruebas.
+from tests.sdk_alexa import preparar_sdk  # noqa: E402
+
+preparar_sdk()
 import ask_sdk_core.utils  # noqa: E402,F401
 import ask_sdk_model  # noqa: E402,F401
 

@@ -18,6 +18,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pytest
+      - name: Paquete de la Lambda (no se versiona; trae el ASK SDK para las pruebas)
+        run: python tools/empaquetar_lambda.py
       - name: Lambda, Shadow, firmware (g++) y herramientas
         run: python -m pytest tests -v --ignore=tests/p4/test_entregables.py
 

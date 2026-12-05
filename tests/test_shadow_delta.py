@@ -68,7 +68,9 @@ class ShadowDeltaTests(unittest.TestCase):
         modules = {"boto3": boto3, "botocore": botocore, "botocore.exceptions": exceptions}
         env = {"IOT_ENDPOINT": "endpoint.example"}
         with patch.dict(sys.modules, modules), patch.dict(os.environ, env):
-            with patch.object(sys, "path", [str(ROOT / "lambda/lambda_deployment_p3.zip"), *sys.path]):
+            from tests.sdk_alexa import ruta_sdk
+            sdk = ruta_sdk()
+            with patch.object(sys, "path", ([sdk] if sdk else []) + sys.path):
                 mod = runpy.run_path(str(ROOT / "lambda/lambda_function.py"))
             self.servicio = mod["ShadowService"]()
         self.ids = iter(range(1_700_000_000_000, 1_800_000_000_000, 1000))

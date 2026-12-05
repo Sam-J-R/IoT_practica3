@@ -33,3 +33,7 @@ estructura.txt
 *.zip
 !lambda/lambda_deployment_p3.zip
 
+
+# Paquetes de despliegue: se generan con tools/empaquetar_lambda.py
+*.zip
+lambda/build/

@@ -143,7 +143,7 @@ Resources:
       FunctionName: tendedero_alexa
       Runtime: python3.11
       Handler: lambda_function.lambda_handler
-      Code: ../../lambda/lambda_deployment_p3.zip
+      Code: ../../lambda/build/lambda_deployment.zip  # python tools/empaquetar_lambda.py
       Role: !GetAtt RolAlexa.Arn
       MemorySize: 128
       Timeout: 8

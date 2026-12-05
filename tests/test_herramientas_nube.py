@@ -27,6 +27,9 @@ from tests.fake_vinculaciones import TablaVinculaciones  # noqa: E402
 import probar_lambda  # noqa: E402
 import verificar_aws  # noqa: E402
 
+# Bytes de un paquete de ejemplo: el real no se versiona (tools/empaquetar_lambda.py).
+ZIP_EJEMPLO = b"PK paquete de ejemplo"
+
 
 class ClientError(Exception):
     def __init__(self, code):
@@ -67,10 +70,9 @@ def cargar_lambda_local(dispositivos, shadows):
     exc = types.ModuleType("botocore.exceptions")
     exc.ClientError = ClientError
     mods = {"boto3": boto3, "botocore": botocore, "botocore.exceptions": exc}
-    # El SDK del ZIP resuelve sus clases al deserializar cada evento: debe quedar en sys.path.
-    sdk = str(ROOT / "lambda/lambda_deployment_p3.zip")
-    if sdk not in sys.path:
-        sys.path.append(sdk)
+    # El SDK resuelve sus clases al deserializar cada evento: debe quedar en sys.path.
+    from tests.sdk_alexa import preparar_sdk
+    preparar_sdk()
     # Importar el SDK antes de patch.dict: si se importa dentro, se descarta al salir y
     # el deserializador crea otras clases (isinstance falla y ningún handler responde).
     import ask_sdk_core.utils  # noqa: F401
@@ -168,7 +170,7 @@ class Pag(dict):
 
 
 def clientes_ok(**cambios):
-    zip_sha = base64.b64encode(hashlib.sha256((ROOT / "lambda/lambda_deployment_p3.zip").read_bytes()).digest()).decode()
+    zip_sha = base64.b64encode(hashlib.sha256(ZIP_EJEMPLO).digest()).decode()
     politica_iot = json.loads((ROOT / "aws/iot-certificate-policy.template.json").read_text()).copy()
     politica_iot = json.dumps(politica_iot).replace("ACCOUNT_ID", "123456789012")
     politica_rol = (ROOT / "aws/lambda-iam-policy.template.json").read_text().replace("ACCOUNT_ID", "123456789012")
@@ -216,9 +218,14 @@ def clientes_ok(**cambios):
 class VerificarAwsTests(unittest.TestCase):
     def correr(self, extra=(), **cambios):
         with tempfile.TemporaryDirectory() as tmp:
-            a = verificar_aws.argumentos(["--salida", tmp, *extra])
-            v = verificar_aws.correr(a, clientes_ok(**cambios))
-            self.assertTrue(any(Path(tmp).iterdir()))
+            paquete = Path(tmp) / "lambda_deployment.zip"
+            paquete.write_bytes(ZIP_EJEMPLO)
+            salida = Path(tmp) / "salida"
+            salida.mkdir()
+            a = verificar_aws.argumentos(["--salida", str(salida), *extra])
+            with patch.object(verificar_aws, "ZIP", paquete):
+                v = verificar_aws.correr(a, clientes_ok(**cambios))
+            self.assertTrue(any(salida.iterdir()))
         return v, {(g, x): (r, d) for g, x, r, d in v.filas}
 
     def test_configuracion_correcta_pasa(self):

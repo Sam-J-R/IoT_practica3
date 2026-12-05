@@ -10,7 +10,7 @@
 
 El tendedero de la práctica 3 (ESP32, sensor de agua y servo controlados por Alexa a través del Device Shadow) se amplió a un sistema distribuido. El ESP32 incorpora un LDR y un LED, y ejecuta la lógica urgente (R1: resguardar con lluvia; R5: resguardar de noche) aunque no tenga Internet. En la Nube, tres reglas de AWS IoT y tres Lambdas guardan el histórico en DynamoDB y ejecutan la lógica que necesita datos históricos o que el objeto no puede detectar por sí mismo (R2: volver a exponer; R3: equipo sin reportar; R4: exceso de movimientos). La Skill permite consultar y cambiar por voz el modo y la espera de la lógica automática, calibrar el sensor y manejar varios tendederos por usuario.
 
-Resultados principales: integridad del almacenamiento del **100 %** con latencia máxima de **2,0 s**; R1 resguarda en **1,1 s** desde que detecta agua; R2 actúa **51 s** después de cumplirse su condición; reconexión en **6–7 s**; costo estimado de **USD 0,21–1,37 al mes** por tendedero.
+Resultados principales: los 38 reportes de la ventana de prueba quedaron guardados en DynamoDB, cruzados uno a uno (**100 %**), con latencia máxima de **2,0 s**; R1 resguarda en **1,03 s de media y 1,09 s como máximo (10 actuaciones)**; R5 en **301 s** (300 s son la confirmación de noche, por diseño); R2 actuó **51 s** después de cumplirse su condición (una corrida); reconexión en **6–7 s**; costo estimado de **USD 0,21–1,37 al mes** por tendedero. La §4.9 indica qué mediciones tienen pocas repeticiones y cuántas harían falta.
 
 ---
 
@@ -54,14 +54,14 @@ Todos los componentes funcionan a 3,3–5 V (≤ 12 V DC). No se usa sensor ultr
 | RNF | Valor declarado | Resultado medido | Estado |
 |---|---|---|---|
 | Estabilidad | ≥ 10 min continuos sin reinicios | 10,6 min con el firmware de producción; 16 min en el bloque 1 | Cumple |
-| Exactitud del sensor | Error de clasificación agua / seco ≤ 5 % | 5,0 % (19/20) | Cumple (en el límite) |
-| Tiempo de respuesta a una orden | Orden en el Shadow → servo en posición ≤ 6 s (≤ 3 s del enunciado como referencia) | Media 1,86 s, máx. 2,81 s (10/10) | Cumple |
+| Exactitud del sensor | Error de clasificación agua / seco ≤ 5 % | 5,0 % (19/20); intervalo de confianza del 95 %: 0,9–23,6 % | En el límite: con 20 observaciones no se puede asegurar (§4.9) |
+| Tiempo de respuesta a una orden | Orden en el Shadow → servo en posición ≤ 6 s (≤ 3 s del enunciado como referencia) | n = 29 en 3 corridas: media 1,77 s, máx. 2,81 s | Cumple |
 | Frecuencia de reporte | Por evento + respaldo cada 60 s; intervalo máximo ≤ 65 s con conexión | Máx. 61,7 s, 0 rechazados (n = 15) | Cumple |
 | Reconexión y sincronización | Reconectar solo y aplicar el `desired` pendiente; ≤ 30 s | 5,9 / 7,1 / 6,5 s; con el hotspot apagado de verdad, ver §4.7 | Cumple |
-| Integridad del almacenamiento | ≥ 99 % de los reportes en DynamoDB; inválidos descartados | 100 % (38 reportes, 39 lecturas, 16,3 min); `lectura_adc = 9999` descartada | Cumple |
+| Integridad del almacenamiento | ≥ 99 % de los reportes en DynamoDB, cruzados uno a uno; inválidos descartados | 38 de 38 reportes con su lectura (16,3 min); la lectura 39 es de un reporte posterior al cierre del log; `lectura_adc = 9999` descartada | Cumple; muestra pequeña (§4.5) |
 | Latencia de almacenamiento | ≤ 5 s | Media 0,9 s, p95 1,4 s, máx. 2,0 s | Cumple |
-| Respuesta de la lógica — Edge | R1 ≤ 2,5 s; R5 ≤ 310 s (incluye 5 min de confirmación de noche) | R1: 1,09 s; R5: 228,6 s | Cumple |
-| Respuesta de la lógica — Nube | R2 ≤ 5 min tras cumplirse la condición; R3 alerta ≤ 11 min | R2: 51 s; R3: 5,1 min | Cumple |
+| Respuesta de la lógica — Edge | R1 ≤ 2,5 s; R5 ≤ 310 s (incluye 5 min de confirmación de noche) | R1: n = 10, media 1,03 s, máx. 1,09 s; R5: n = 1, 301,1 s | Cumple (R5 con una sola actuación válida) |
+| Respuesta de la lógica — Nube | R2 ≤ 5 min tras cumplirse la condición; R3 alerta ≤ 11 min | R2: n = 1, 51 s; R3: n = 1 válida, 5,1 min | Cumple en una corrida; faltan repeticiones (§4.9) |
 | Operación sin conexión | R1 y R5 siguen operando; al volver la red, el Edge publica su decisión; las lecturas sin red no se acumulan | R1 actuó sin red (`wifi_off` y hotspot apagado) | Cumple |
 | Costo | Dentro de la capa gratuita con 1 tendedero | 53 % del límite de reglas (lo más alto); USD 0,21–1,37/mes | Cumple |
 
@@ -143,6 +143,8 @@ Alexa y la lógica de la Nube nunca hablan con el ESP32: toda orden pasa por `de
 | `tendedero_supervisor` | R2 y R3 | EventBridge `rate(5 minutes)` | 288 al día | `dynamodb:Scan` en dispositivos; `Query`/`PutItem` en el histórico; `iot:Get/UpdateThingShadow` |
 
 Separarlas evita que la función que más se invoca (almacenamiento) tenga permiso para mover el actuador, y permite que R4 solo se invoque cuando hay un movimiento, lo que baja el costo. Políticas en [aws/iam/](../aws/iam).
+
+**Límite de escala del supervisor.** Para saber qué tendederos revisar, el supervisor lee toda la tabla de dispositivos con un `Scan` paginado ([`things()`](../lambda/supervisor/lambda_function.py#L60-L71)). Con pocos tendederos es lo más simple: la tabla tiene una fila por equipo y solo se proyecta `thingName`. El costo y la duración crecen con el número de tendederos, y una sola invocación cada 5 minutos tendría que revisarlos todos. Con miles de equipos convendría repartir el trabajo: un evento por tendedero (por ejemplo, reglas programadas de EventBridge Scheduler) o un índice de los equipos activos, para no leer los que están dados de baja.
 
 ### 2.3 Diagrama de circuito
 
@@ -292,7 +294,7 @@ sequenceDiagram
     participant S as Shadow
     Sen->>E: agua = 1 (R1) o noche confirmada 5 min (R5)
     E->>E: modo automático y expuesto
-    E->>Sv: resguardar (≈1,1 s)
+    E->>Sv: resguardar (≈1,0 s)
     alt con conexión
         E->>S: desired {resguardado, edge} + reported
     else sin conexión
@@ -362,7 +364,7 @@ stateDiagram-v2
 
 | Regla | Ubicación | Condición → acción | Justificación |
 |---|---|---|---|
-| R1 | Edge | Automático + agua → resguardar | Urgente (1,1 s), datos locales, debe funcionar sin Internet |
+| R1 | Edge | Automático + agua → resguardar | Urgente (1,03 s de media), datos locales, debe funcionar sin Internet |
 | R5 | Edge | Automático + noche confirmada 5 min → resguardar | Datos locales y funciona sin Internet; la confirmación evita que una nube cuente como noche |
 | R2 | Nube | Automático + resguardado por el Edge + sin agua durante `minutos_reexponer` + luz → exponer | Usa el histórico de lluvia aunque el ESP32 se reinicie; no es urgente; la condición puede cambiar (p. ej. pronóstico) sin reprogramar el objeto |
 | R3 | Nube | Sin reporte 5 min → alerta `sin_reporte` | El objeto no puede reportar su propia desconexión |
@@ -478,10 +480,15 @@ Cuatro reportes para decisiones del usuario, con la consulta de DynamoDB de cada
 | [lambda/supervisor/](../lambda/supervisor/lambda_function.py) | R2 y R3 |
 
 **Fragmentos clave.**
-- *Decisión del Edge sin conexión:* si R1 actúa sin red, el ESP32 guarda la decisión y, al reconectar, descarta el `desired` distinto que trae el GET y publica primero `desired = {resguardado, edge}`; así una orden vieja no saca la ropa mojada (verificado en §4.7).
-- *Reasociación Wi-Fi:* en la prueba con el hotspot apagado de verdad, el ESP32 quedaba en `WL_IDLE_STATUS` y no volvía solo. Se agregó un reintento cada `RECONEXION_WIFI_MS = 20 s` ([config.h](../firmware/include/config.h)).
-- *Validación en almacenamiento:* `lectura_adc` fuera de 0..4095 o tipos incorrectos se descartan con un log en CloudWatch y no se guardan.
-- *R4 sin carrera:* cuenta los movimientos guardados en la hora previa más el que trae el mensaje, porque la Lambda de almacenamiento lo guarda en paralelo.
+- *Reglas del Edge como funciones puras.* [`LogicaEdge::evaluarR1`, `evaluarR5` y `aceptarOrden`](../firmware/include/LogicaEdge.h#L25-L37) reciben el modo, el agua, la noche y la posición, y devuelven la decisión, sin leer pines ni red. Por eso se prueban en la PC ([tests/firmware_host/test_logica_edge.cpp](../tests/firmware_host/test_logica_edge.cpp)). El programa principal las evalúa tras cada lectura en [`aplicarReglasEdge`](../firmware/src/Tendedero.cpp#L170-L175).
+- *Decisión del Edge escrita en `desired`.* Cuando R1 o R5 mueven el brazo, [`resguardarPorRegla`](../firmware/src/Tendedero.cpp#L162-L167) publica `desired = {resguardado, edge}`. Sin eso, el `desired` anterior (por ejemplo, «expuesto» por voz) generaría un `delta` que deshace la protección.
+- *Decisión tomada sin conexión.* Si no hay red, [`publicarDecisionEdge`](../firmware/src/ClienteShadow.cpp#L325-L329) la guarda como pendiente. Al reconectar, el GET del Shadow se aplica y la decisión pendiente se envía antes de aceptar órdenes nuevas ([ClienteShadow.cpp, caso `Get`](../firmware/src/ClienteShadow.cpp#L423-L437)); así una orden vieja no saca la ropa mojada (verificado en §4.7).
+- *Orden rechazada en el objeto.* Si llega «exponer» en automático con agua o de noche, [`atenderOrden`](../firmware/src/Tendedero.cpp#L178-L189) no la cumple y vuelve a escribir su decisión con origen `edge`. La Lambda de Alexa ya la rechaza antes con una explicación ([lambda_function.py](../lambda/lambda_function.py#L505-L510)); el ESP32 es la segunda barrera.
+- *Reasociación Wi-Fi.* En la prueba con el hotspot apagado de verdad, el ESP32 quedaba en `WL_IDLE_STATUS` y no volvía solo. Se agregó un reintento cada [`RECONEXION_WIFI_MS = 20 s`](../firmware/include/config.h#L49) en el [paso 1b del `loop`](../firmware/src/Tendedero.cpp#L363-L389).
+- *Validación en almacenamiento.* [`validar_reported`](../lambda/almacenamiento/lambda_function.py#L100-L105) conserva solo los campos conocidos y valida cada uno; un valor fuera de rango (por ejemplo, `lectura_adc` fuera de 0..4095) lanza `MensajeInvalido`, y el [`lambda_handler`](../lambda/almacenamiento/lambda_function.py#L168-L184) lo descarta con un aviso en CloudWatch sin guardar nada.
+- *R4 sin carrera.* [`movimientos_previos`](../lambda/logica/lambda_function.py#L57-L63) cuenta los movimientos guardados en la hora previa y el [`lambda_handler`](../lambda/logica/lambda_function.py#L86-L90) suma el que trae el mensaje (`+ 1`), porque la Lambda de almacenamiento lo guarda en paralelo y puede no haber terminado. Solo actúa al cruzar el límite (`cantidad == LIMITE + 1`), así no duplica la espera dos veces en la misma hora.
+- *R2 respeta la voz.* [`revisar_r2`](../lambda/supervisor/lambda_function.py#L112-L131) solo expone si el resguardo lo pidió el Edge (`origen = edge`), en automático, sin agua durante `minutos_reexponer` y con luz.
+- *¿En cuál tendedero?* Con varios tendederos y sin nombre en la frase, la Lambda responde con [`ElicitSlotDirective`](../lambda/lambda_function.py#L334-L344) y conserva el intent con sus demás slots.
 
 ### 3.2 Configuraciones en AWS
 
@@ -490,7 +497,7 @@ Cuatro reportes para decisiones del usuario, con la consulta de DynamoDB de cada
 | Things | `tendedero-inteligente` (físico, código 483920) y `tendedero-prueba2` (prueba, 715204), certificado X.509 por Thing, región `us-east-2` | [GUIA_AWS.md](practica4/GUIA_AWS.md) |
 | Política de AWS IoT | `iot:Connect` con `clientId = ${iot:Connection.Thing.ThingName}`; `Publish`/`Subscribe`/`Receive` solo sobre `$aws/things/${iot:Connection.Thing.ThingName}/shadow/*` | [aws/iot-certificate-policy.template.json](../aws/iot-certificate-policy.template.json) |
 | Reglas | 3 reglas de §2.13 | [aws/reglas/](../aws/reglas) |
-| Lambdas | 4 funciones, Python 3, un rol por función | [lambda/](../lambda), [aws/cloudformation/tendedero-p4.yaml](../aws/cloudformation/tendedero-p4.yaml) |
+| Lambdas | 4 funciones, Python 3, un rol por función. El paquete de la Lambda de Alexa no se versiona: lo genera [tools/empaquetar_lambda.py](../tools/empaquetar_lambda.py) con las versiones fijadas en [requirements.txt](../lambda/requirements.txt) | [lambda/](../lambda), [aws/cloudformation/tendedero-p4.yaml](../aws/cloudformation/tendedero-p4.yaml) |
 | EventBridge | `rate(5 minutes)` → supervisor | Evidencia [09-eventbridge.jpg](evidencias/p4/aws/09-eventbridge.jpg) |
 | DynamoDB | 3 tablas de §2.12, TTL en el histórico | [aws/](../aws) |
 | IAM | Un rol por Lambda con permisos sobre recursos concretos | [aws/iam/](../aws/iam), [aws/lambda-iam-policy.template.json](../aws/lambda-iam-policy.template.json) |
@@ -512,7 +519,7 @@ Modelo de interacción importado en el JSON Editor y compilado sin errores el 24
 
 | Nivel | Qué verifica | Herramienta | Evidencia |
 |---|---|---|---|
-| Pruebas locales | Lambdas con AWS simulado, lógica Edge en el host, contrato, herramientas | `py -B -m unittest discover -s tests` (149 pruebas) | [tests/](../tests) |
+| Pruebas locales | Lambdas con AWS simulado, lógica Edge en el host, contrato, herramientas | `py -B -m unittest discover -s tests` (151 pruebas) | [tests/](../tests) |
 | Skill en el simulador | RF4–RF9, RF14, convivencia voz / automático, varios tendederos | Alexa Developer Console (Development, es-MX) | [evidencias/p4/alexa/](evidencias/p4/alexa/README.md) |
 | AWS desde la consola | Lambdas, reglas y almacenamiento de punta a punta | Pestaña Test de Lambda y MQTT test client | [pruebas-aws-consola.md](../resultados_p4/pruebas-aws-consola.md), [evidencias/p4/aws/](evidencias/p4/aws/README.md) |
 | ESP32 | Arranque, órdenes, persistencia, frecuencia, calibración, sensor, Edge, luz, reconexión, sin conexión, R3 | `tools/probar_esp32.py`, `tools/grabar_rnf.py` | [resultados_p4/](../resultados_p4) |
@@ -539,21 +546,24 @@ Modelo de interacción importado en el JSON Editor y compilado sin errores el 24
 
 | Prueba | Corrida | Resultado |
 |---|---|---|
-| Arranque, 10 órdenes, persistencia, frecuencia 15 min | [20261124-141828](../resultados_p4/20261124-141828/resumen.md) | 10/10 ciclos; servo media 1857 ms, máx. 2814 ms; frecuencia máx. 61,7 s; umbrales conservados tras reinicio |
+| Arranque, 10 órdenes, persistencia, frecuencia 15 min | [20261124-141828](../resultados_p4/20261124-141828/resumen.md) | 10/10 ciclos; servo media 1857 ms, máx. 2814 ms; frecuencia máx. 61,7 s (n = 15); umbrales conservados tras reinicio |
+| Órdenes, otras corridas | [20261121-144455](../resultados_p4/20261121-144455/resumen.md), [20261123-194732](../resultados_p4/20261123-194732/resumen.md) | 10/10 (media 1640 ms, máx. 2495 ms) y 9/10 (media 1829 ms, máx. 2328 ms; una orden sin `delta` por una caída de MQTT). Con las tres corridas: n = 29, media 1,77 s, máx. 2,81 s |
 | Calibración seco / mojado / repetición | [20261124-001738](../resultados_p4/20261124-001738/resumen.md) | 4/4 PASA |
-| Exactitud del sensor | [20261124-101706](../resultados_p4/20261124-101706/resumen.md) | 19/20 (5,0 %) |
+| Exactitud del sensor | [20261124-101706](../resultados_p4/20261124-101706/resumen.md) | 19/20 (5,0 %): 10/10 en seco y 9/10 con agua, sin falsos positivos. El único error (observación 14) tuvo `raw = 0`: el agua no llegó a las pistas del sensor, no fue un umbral mal puesto. Las lecturas con agua estuvieron entre 1893 y 2096, muy por encima del umbral de 648 |
 | Estabilidad con firmware de producción | [estabilidad-produccion.csv](../resultados_p4/estabilidad-produccion.csv) | 10,6 min sin reinicios |
 
 ### 4.4 Lógica automática
 
 | Regla | Corrida | Resultado |
 |---|---|---|
-| R1 y conflicto con la voz | [20261124-004618](../resultados_p4/20261124-004618/resumen.md) | 7/7: resguarda en 1088 ms, escribe `desired` con origen `edge`, rechaza «exponer» en automático, la cumple en manual |
-| R5 | [20261124-104413](../resultados_p4/20261124-104413/resumen.md) | 8/8: resguarda en 228,6 s con origen `edge` |
+| R1 y conflicto con la voz | [20261124-004618](../resultados_p4/20261124-004618/resumen.md) | 7/7: resguarda, escribe `desired` con origen `edge`, rechaza «exponer» en automático, la cumple en manual |
+| R1, tiempo de respuesta | Todas las actuaciones de R1 en los logs de [resultados_p4/](../resultados_p4) que empiezan con el sensor seco (10, de 9 sesiones, 3 de ellas sin red) | n = 10: media 1026 ms, mín. 978 ms, máx. 1089 ms, desviación 35 ms (desde la primera lectura con agua hasta el brazo en posición). La decisión se toma en la misma lectura; el resto es el tiempo de asentamiento del servo. Se excluyen 7 actuaciones al arrancar con el sensor ya mojado, que no tienen un instante de inicio |
+| R5 | [20261124-104413](../resultados_p4/20261124-104413/resumen.md) | 8/8: resguarda con origen `edge`. Tiempo corregido: **301,1 s** desde que el nivel de luz quedó por debajo del umbral (10:45:25) hasta el brazo en posición; 300,1 s son la confirmación de noche y 1,0 s el movimiento. El resumen del script decía 228,6 s porque contó desde que se presionó Enter, no desde que se tapó el LDR (ver §4.8). Es la única actuación de R5 que empieza de día: las demás ocurrieron al arrancar |
 | LED apagado automático | [sesion-bloques-4.csv](../resultados_p4/sesion-bloques-4.csv) | Encendido 01:21:14, apagado `origen=edge` 01:31:14 (10 min exactos) |
-| R2 | [tiempo_respuesta_regla.md](../resultados_p4/tiempo_respuesta_regla.md) | Expone con origen `nube` 51 s después de cumplir 15 min sin agua |
-| R3 | [20261124-133852](../resultados_p4/20261124-133852/resumen.md) | Alerta `sin_reporte` a los 5,1 min; vuelve a reportar al recuperar la red |
-| R4 | AWS prueba 16 (consola) | Cuenta los movimientos de la última hora sin errores de permisos; con 3 movimientos no actúa |
+| R2 | [tiempo_respuesta_regla.md](../resultados_p4/tiempo_respuesta_regla.md) | Una corrida: expone con origen `nube` 51 s después de cumplir 15 min sin agua. R2 actuó en otras dos sesiones (01:38 y 15:28), pero el ESP32 estuvo sin red entre el fin de la lluvia y la actuación, así que no sirven para medir el tiempo |
+| R3 | [20261124-133852](../resultados_p4/20261124-133852/resumen.md) | Alerta `sin_reporte` a los 5,1 min; vuelve a reportar al recuperar la red. Hubo otras dos corridas que no sirven como medición: la de 12:28 vio una alerta de una desconexión anterior (3,5 min), y la de 13:24 tomó la hora del Enter manual (13,7 min) |
+| R4, caso negativo | AWS prueba 16 (consola) | Cuenta los movimientos de la última hora sin errores de permisos; con 3 movimientos no actúa |
+| R4, caso positivo | [tests/p4/test_logica.py](../tests/p4/test_logica.py) | Solo con pruebas locales: duplica la espera al 7.º movimiento, cuenta el movimiento que trae el mensaje, no vuelve a duplicar en la misma hora, respeta el tope de 240 y no actúa en manual (8 pruebas). **No se verificó en la cuenta de AWS ni con el ESP32**: el bloque de 10 órdenes del 24/11 corrió en modo manual (el log muestra `modo=manual minutos_reexponer=45`) y la regla `tendedero_movimientos` solo se dispara en automático |
 
 ### 4.5 Almacenamiento (RF10–RF12)
 
@@ -562,7 +572,16 @@ Modelo de interacción importado en el JSON Editor y compilado sin errores el 24
 | Regla de lecturas por MQTT (AWS 18) | 1 lectura sin posición ni modo |
 | Regla de cambios (AWS 19) | Lectura + evento de agua + evento de posición con `origen = edge`; también disparó R4 |
 | Mensaje inválido (AWS 15 y 20) | `lectura_adc = 9999` descartado, registrado en CloudWatch |
-| Integridad y latencia, 16,3 min con el ESP32 ([07-20-almacenamiento.txt](../resultados_p4/07-20-almacenamiento.txt), [lecturas.csv](../resultados_p4/lecturas-almacenamiento.csv)) | 100 % de los reportes guardados; latencia máx. 2,0 s |
+| Integridad y latencia, 16,3 min con el ESP32 ([07-21-almacenamiento-uno-a-uno.txt](../resultados_p4/07-21-almacenamiento-uno-a-uno.txt), [lecturas.csv](../resultados_p4/lecturas-almacenamiento.csv)) | 38 de 38 reportes con su lectura; latencia media 0,9 s, máx. 2,0 s |
+
+**Integridad: el aviso de 38 reportes y 39 lecturas.** La primera medición ([07-20-almacenamiento.txt](../resultados_p4/07-20-almacenamiento.txt)) comparaba totales y avisó: «hay más lecturas que reportes aceptados». Ese aviso no se discutió en la entrega. Para resolverlo se cruzó cada reporte con su lectura:
+
+- Cada línea `[SHADOW] reported aceptado` del log tiene la hora de la PC; cada lectura tiene `ts_iot`, la hora en que la regla recibió el mensaje. Se emparejaron en orden con una tolerancia de 3 s.
+- Los **38 reportes tienen su lectura** (diferencia media de 1,3 s, máxima de 2,5 s).
+- La **lectura 39** (`lectura#2026-11-24T18:34:52.323`) llegó 8,6 s después de que se cerró el log, a las 14:34:43 (hora de Bolivia). El script incluye 10 s de margen al final de la ventana para las lecturas en tránsito, y ese reporte cayó dentro.
+- Como control, el reloj del ESP32 da el mismo emparejamiento: dentro de cada arranque, `ts_dispositivo` menos el `ms` de cada línea «aceptado» varía menos de 1,4 s.
+
+La integridad es del 100 % y ahora está contada uno a uno: `tools/medir_almacenamiento.py` cruza cada reporte con su lectura, no compara totales, y lista las lecturas sin reporte con su causa ([07-21-almacenamiento-uno-a-uno.txt](../resultados_p4/07-21-almacenamiento-uno-a-uno.txt)). Así una lectura de más ya no puede tapar un reporte perdido (prueba nueva en [tests/test_tools.py](../tests/test_tools.py)). **Límite:** la ventana es de 16,3 min y 38 reportes. Con esa muestra, un reporte perdido bajaría la integridad al 97,4 %, por debajo del objetivo; para afirmar ≥ 99 % con margen hace falta una ventana de al menos 2 horas (más de 120 reportes).
 
 ### 4.6 Costo
 
@@ -587,6 +606,27 @@ Modelo de interacción importado en el JSON Editor y compilado sin errores el 24
 | Sensor 10 % de error (00:16) | Umbrales previos a la calibración | Tras recalibrar: 5,0 % |
 | R3 a 13,7 min en una corrida | La hora se tomó al Enter manual, no al ver la alerta | Repetido: 5,1 min |
 | Reconexión intento 2: `delta` sin posición | La orden pendiente no quedó en `desired.posicion` antes del corte | Intento 3 con la orden confirmada en el Shadow: PASA |
+| R5 informado como 228,6 s en la entrega | El script empieza a contar desde la primera lectura oscura **después del Enter**; el LDR se tapó unos 70 s antes | Recalculado desde el log: 301,1 s (§4.4). `probar_esp32.py luz` ahora cuenta desde la primera lectura oscura después del aviso |
+| La integridad comparaba totales (38 frente a 39) | `medir_almacenamiento.py` contaba filas; una lectura posterior al cierre del log quedó dentro del margen | Cruce uno a uno: 38/38; el script ahora empareja y explica las lecturas de más (§4.5) |
+| R4 no se disparó con el ESP32 | El bloque de 10 órdenes corrió en modo manual y con espera de 45 min; la regla `tendedero_movimientos` filtra `modo = automatico` | Caso positivo verificado solo con pruebas locales; queda pendiente en el equipo (§4.9) |
+| Observación 14 del sensor clasificada como seco | `raw = 0`: el agua no tocó las pistas del sensor | Se informa como error (19/20); no se descarta la observación |
+
+### 4.9 Alcance estadístico de las mediciones
+
+Varias reglas se midieron pocas veces. La tabla dice cuántas veces y si eso alcanza para afirmar el valor declarado. «Media» solo se usa donde hay más de una medición.
+
+| Medición | n | Resultado | ¿Alcanza? | Para confirmarlo |
+|---|---|---|---|---|
+| R1 (agua → brazo resguardado) | 10 | Media 1026 ms, máx. 1089 ms, desv. 35 ms | Sí: la variación es pequeña y el máximo está lejos de 2,5 s | — |
+| Orden → servo | 29 | Media 1,77 s, máx. 2,81 s | Sí | — |
+| R5 (noche → brazo resguardado) | 1 | 301,1 s | No: es una sola actuación | 5 corridas con `probar_esp32.py luz` (ya corregido: cuenta desde que se tapa el LDR) |
+| R2 (condición → brazo expuesto) | 1 | 51 s | No: el valor esperado va de 0 a 5 min según la fase del supervisor | 5–10 corridas; anotar la hora del evento de agua en DynamoDB y la línea `origen=nube` del log |
+| R3 (sin reporte → alerta) | 1 válida | 5,1 min | No | 5 corridas con `probar_esp32.py r3 --thing`, que busca la alerta en DynamoDB y descarta las viejas |
+| R4 (7.º movimiento → espera × 2) | 0 en el equipo | Solo pruebas locales | No | En automático, con espera de 15 min, 7 órdenes en una hora; ver `alerta#…#exceso_movimientos` |
+| Exactitud del sensor | 20 | 1 error (5,0 %); IC 95 %: 0,9–23,6 % | No: con 20 observaciones el error real podría ser mayor al 5 % | Al menos 100 observaciones, mitad secas y mitad mojadas |
+| Integridad | 38 | 38/38 | En el límite: un reporte perdido daría 97,4 % | Ventana de ≥ 2 h y contador `seq` en cada reporte |
+
+Las reglas con una sola medición cumplen el valor declarado en esa corrida, y su diseño acota el resultado (R5: confirmación fija de 300 s; R2 y R3: período de 5 min del supervisor). Pero una corrida no muestra la variación, así que el informe no las presenta como medias.
 
 ---
 
@@ -594,20 +634,27 @@ Modelo de interacción importado en el JSON Editor y compilado sin errores el 24
 
 | Indicador | Valor |
 |---|---|
-| Pruebas locales | 149 (todas pasan con este informe; 15 se omiten sin AWS) |
+| Pruebas locales | 151 (todas pasan; 15 se omiten en esta PC porque falta `pyyaml` o `g++`) |
 | Skill en el simulador | 30/30 |
 | AWS desde la consola | 25/25 |
-| Integridad / latencia del almacenamiento | 100 % / máx. 2,0 s (media 0,9 s) |
-| Respuesta Edge (R1 / R5) | 1,09 s / 228,6 s |
-| Respuesta Nube (R2 / R3) | 51 s / 5,1 min |
-| Orden → servo | Media 1,86 s, máx. 2,81 s |
+| Integridad / latencia del almacenamiento | 38/38 reportes cruzados uno a uno / máx. 2,0 s (media 0,9 s) |
+| Respuesta Edge (R1 / R5) | R1: media 1,03 s, máx. 1,09 s (n = 10) / R5: 301,1 s (n = 1) |
+| Respuesta Nube (R2 / R3) | 51 s (n = 1) / 5,1 min (n = 1) |
+| Orden → servo | Media 1,77 s, máx. 2,81 s (n = 29) |
 | Frecuencia de reporte | Máx. 61,7 s |
 | Reconexión | 5,9–7,1 s (con `wifi_off`); ~35 s Wi-Fi → Shadow tras el corte real |
 | Costo | USD 0,21–1,37 / mes; 53 % del límite gratuito de reglas |
 
-**Datos almacenados en DynamoDB.** En la ventana de 16,3 min se guardaron 39 lecturas de `tendedero-inteligente` ([lecturas.csv](../resultados_p4/lecturas-almacenamiento.csv)); el histórico contiene además eventos de agua y posición con su origen (`edge`, `voz`, `nube`) y alertas `sin_reporte` de R3 ([03](evidencias/p4/aws/03-historico-lecturas.jpg), [04](evidencias/p4/aws/04-historico-eventos.jpg), [05](evidencias/p4/aws/05-historico-alertas.jpg), [25](evidencias/p4/aws/25-historico-lectura-y-eventos.jpg)).
+**Datos almacenados en DynamoDB.** En la ventana de 16,3 min se guardaron 39 lecturas de `tendedero-inteligente` (38 de la ventana y 1 en tránsito al cerrarla) ([lecturas.csv](../resultados_p4/lecturas-almacenamiento.csv)); el histórico contiene además eventos de agua y posición con su origen (`edge`, `voz`, `nube`) y alertas `sin_reporte` de R3 ([03](evidencias/p4/aws/03-historico-lecturas.jpg), [04](evidencias/p4/aws/04-historico-eventos.jpg), [05](evidencias/p4/aws/05-historico-alertas.jpg), [25](evidencias/p4/aws/25-historico-lectura-y-eventos.jpg)).
 
-**Análisis Edge / Nube.** Las reglas que protegen la ropa (R1, R5) quedaron en el Edge y respondieron en 1,1 s incluso sin red; si R1 dependiera de la Nube, la respuesta sumaría la regla, la Lambda y el `delta` (≈2–3 s) y no funcionaría sin Internet. R2 en la Nube tarda hasta 5 min por el período del supervisor (51 s medidos), lo que es aceptable porque exponer la ropa un poco tarde no la daña, y a cambio usa el histórico y se puede cambiar sin reprogramar. R3 solo puede estar en la Nube. El precio de la Nube es costo de invocaciones, y la mayor parte del consumo son las reglas de almacenamiento, no la lógica.
+**Análisis Edge / Nube.** Las reglas que protegen la ropa (R1, R5) quedaron en el Edge. R1 respondió en 1,03 s de media en 10 actuaciones, 3 de ellas sin red; si R1 dependiera de la Nube, la respuesta sumaría la regla, la Lambda y el `delta` (≈2–3 s) y no funcionaría sin Internet. R2 en la Nube tarda hasta 5 min por el período del supervisor (51 s medidos), lo que es aceptable porque exponer la ropa un poco tarde no la daña, y a cambio usa el histórico y se puede cambiar sin reprogramar. R3 solo puede estar en la Nube. El precio de la Nube es costo de invocaciones, y la mayor parte del consumo son las reglas de almacenamiento, no la lógica.
+
+**Discusión de los resultados.**
+
+- *Lo que está bien medido.* R1 y las órdenes de voz tienen suficientes repeticiones: su variación es pequeña (desviación de 35 ms en R1) y sus máximos quedan lejos de los límites declarados. La latencia de almacenamiento (máximo 2,0 s frente a 5 s) también deja margen.
+- *Lo que cumple, pero con poca evidencia.* R2, R3 y R5 se midieron una vez. Sus valores son coherentes con el diseño, porque el tiempo lo fija una espera conocida (300 s de confirmación de noche, 5 min del supervisor), pero no muestran la variación. La exactitud del sensor y la integridad están justo en el límite y con muestras chicas: un solo error más las dejaría fuera del objetivo.
+- *Lo que no se verificó en el equipo.* R4 solo se probó en positivo con pruebas locales. La corrida que debía dispararla usó modo manual, y la regla de AWS IoT, correctamente, no se ejecutó.
+- *Lo que se corrigió al revisar.* El tiempo de R5 (228,6 → 301,1 s) y la integridad (de comparar totales a cruzar uno a uno). Las dos correcciones salieron de leer los logs completos y las advertencias de las propias herramientas, no solo los resúmenes.
 
 ---
 
@@ -618,6 +665,8 @@ Modelo de interacción importado en el JSON Editor y compilado sin errores el 24
 - Separar almacenamiento y lógica en reglas y Lambdas distintas dio permisos mínimos por función y redujo invocaciones: R4 solo se ejecuta con cambios de posición.
 - Modelar el histórico a partir de los reportes (y no de los mensajes) permitió resolver todos los patrones de acceso con una sola tabla, sin índices secundarios y con TTL para limitar el volumen.
 - Las pruebas con el equipo real encontraron defectos que la simulación no mostraba (reasociación Wi-Fi tras un corte real, arranque en modo noche); el primero ya está corregido.
+- R1 y las órdenes de voz están medidas con suficientes repeticiones. R2, R3 y R5 cumplen en la única corrida, R4 solo se verificó con pruebas locales, y la exactitud del sensor y la integridad están en el límite con muestras chicas. Afirmar esos valores con confianza exige repetir las mediciones (§4.9).
+- Las herramientas de medición deben leerse completas: el aviso de 38 frente a 39 y el inicio del cronómetro de R5 cambiaban la lectura de los resultados.
 - Con un tendedero, el consumo queda dentro de la capa gratuita y el costo estimado es menor a USD 1,40 al mes.
 
 ## 7. Recomendaciones
@@ -627,7 +676,12 @@ Modelo de interacción importado en el JSON Editor y compilado sin errores el 24
 - **Datos sin conexión:** guardar en el ESP32 los cambios de estado mientras no hay red y enviarlos al reconectar, para no perder eventos del histórico.
 - **Aprovisionamiento:** usar Fleet Provisioning para dar de alta tendederos sin crear certificados a mano, y un botón físico para habilitar la vinculación unos minutos (prueba de posesión).
 - **Hacia un uso real:** tira LED de 12 V, servo o motor con más torque y caja estanca; pronóstico del clima como dato externo de R2; notificaciones de Alexa cuando R3 detecta una desconexión; implementar los reportes de los mockups como panel web.
-- **Escala:** con muchos tendederos, pasar el histórico a capacidad bajo demanda y agregar un proceso de agregación diaria para los reportes globales.
+- **Escala:** con muchos tendederos, pasar el histórico a capacidad bajo demanda, agregar un proceso de agregación diaria para los reportes globales y reemplazar el `Scan` del supervisor por un evento programado por tendedero o un índice de equipos activos (§2.2).
+- **Repetir las mediciones de las reglas:** R1, R2, R3 y R5 al menos 5–10 veces cada una, informando media y máximo; R4 en el equipo, en modo automático. El plan está en la §4.9.
+- **Contar la integridad por identificador:** agregar un contador `seq` a cada reporte del ESP32 y guardarlo en la lectura, para cruzar reportes y lecturas sin depender de los relojes; y medir en una ventana de al menos 2 horas.
+- **Exactitud del sensor:** al menos 100 observaciones, y revisar en cada observación con agua que la gota cubra las pistas (el único error tuvo `raw = 0`).
+- **Herramientas de prueba:** tratar los avisos de los scripts como fallas hasta explicarlos. Ya se corrigieron dos: `probar_esp32.py luz` cuenta desde que se tapa el LDR, y `medir_almacenamiento.py` cruza reportes y lecturas uno a uno.
+- **Repositorio:** no versionar binarios. El ZIP de la Lambda se quitó y se genera con `tools/empaquetar_lambda.py`; `*.zip` está en `.gitignore`. Los cambios grandes deben unirse con anticipación, no minutos antes de la entrega.
 
 ## 8. Anexos
 
@@ -645,4 +699,5 @@ Modelo de interacción importado en el JSON Editor y compilado sin errores el 24
 | [evidencias/p4/demo/](evidencias/p4/demo) | Videos de la demostración (servo y luces) |
 | [evidencias/p4/pruebas/](evidencias/p4/pruebas) | Capturas tomadas durante los ensayos con el ESP32 (Shadow, simulador, DynamoDB) |
 | [resultados_p4/](../resultados_p4) | Resúmenes y logs del ESP32, almacenamiento, R2, costo |
-| [tools/](../tools/README.md) | Scripts de prueba y medición |
+| [tools/](../tools/README.md) | Scripts de prueba y medición; [empaquetar_lambda.py](../tools/empaquetar_lambda.py) genera el paquete de la Lambda |
+| [07-21-almacenamiento-uno-a-uno.txt](../resultados_p4/07-21-almacenamiento-uno-a-uno.txt) | Integridad cruzada reporte por reporte |

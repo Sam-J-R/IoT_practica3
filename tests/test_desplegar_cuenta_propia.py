@@ -183,9 +183,10 @@ class PlantillaBaseTests(unittest.TestCase):
         cls.plantilla = exportar_config_p4.cargar_plantilla(dcp.PLANTILLA_BASE)
         cls.recursos = cls.plantilla["Resources"]
 
-    def test_zip_de_la_lambda_existe(self):
+    def test_codigo_de_la_lambda_es_el_paquete_generado(self):
+        import empaquetar_lambda
         codigo = self.recursos["LambdaAlexa"]["Properties"]["Code"]
-        self.assertTrue((ROOT / "aws" / "cloudformation" / codigo).resolve().exists())
+        self.assertEqual((ROOT / "aws" / "cloudformation" / codigo).resolve(), empaquetar_lambda.SALIDA.resolve())
 
     def test_permisos_minimos_sin_comodin_total(self):
         for regla in self.recursos["RolAlexa"]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"]:

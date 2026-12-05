@@ -18,9 +18,15 @@ Ninguna guarda claves en archivos. Las que usan AWS toman las credenciales de
 
 | Script | Qué mide | Necesita |
 |---|---|---|
-| `medir_almacenamiento.py` | Integridad (% de reportes guardados) y latencia de almacenamiento | `log.csv` de `probar_esp32.py` + ítems de DynamoDB (exportados o con `boto3`) |
+| `medir_almacenamiento.py` | Integridad (reportes cruzados uno a uno con su lectura) y latencia de almacenamiento; lista las lecturas sin reporte y su causa | `log.csv` de `probar_esp32.py` + ítems de DynamoDB (exportados o con `boto3`) |
 | `medir_intervalos.py` | Tiempo entre dos líneas del log (respuesta del Edge, reconexión, etc.) | `log.csv` de `probar_esp32.py` |
 | `estimar_costo.py` | Consumo mensual frente a la capa gratuita | Solo parámetros |
+
+## Despliegue
+
+| Script | Qué hace | Necesita |
+|---|---|---|
+| `empaquetar_lambda.py` | Genera `lambda/build/lambda_deployment.zip` (no se versiona) e imprime su `CodeSha256`. Las pruebas de la Lambda de Alexa usan este paquete para importar el ASK SDK | `pip` y acceso a PyPI |
 
 `probar_esp32.py` escribe el log con el mismo formato que `grabar_rnf.py`
 (fuente, epoch, hora, dato), así que los scripts de medición sirven con ambos.

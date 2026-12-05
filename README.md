@@ -75,6 +75,12 @@ Con Python 3.11 o superior instalado:
 py -B -m unittest discover -s tests -v
 ```
 
-Las pruebas utilizan el ASK SDK del ZIP y clientes AWS simulados. El fuente del handler y su copia en `lambda/lambda_deployment_p3.zip` coinciden; cualquier modificación del fuente exige reconstruir el paquete antes de desplegar.
+Las pruebas de la Lambda de Alexa necesitan el ASK SDK. Se obtiene generando el paquete de despliegue, que no se versiona:
+
+```powershell
+python tools/empaquetar_lambda.py
+```
+
+El paquete queda en `lambda/build/lambda_deployment.zip`. Sin él, esas pruebas se omiten. Cualquier cambio en el fuente exige volver a generarlo antes de desplegar.
 
 No publicar `secrets.h`, `.env`, certificados, claves privadas, tokens de Skill I/O ni compilaciones con datos Wi-Fi. `.gitignore` no protege un archivo ya versionado o un ZIP construido manualmente.

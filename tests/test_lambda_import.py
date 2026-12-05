@@ -12,7 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class LambdaSdkImportTests(unittest.TestCase):
     def test_lambda_handler_loads_using_teacher_sdk(self):
-        sys.path.insert(0, str(ROOT / "lambda" / "lambda_deployment_p3.zip"))
+        sys.path.insert(0, str(ROOT))
+        from tests.sdk_alexa import preparar_sdk
+        preparar_sdk()
         boto3 = types.ModuleType("boto3")
         botocore = types.ModuleType("botocore")
         exceptions = types.ModuleType("botocore.exceptions")

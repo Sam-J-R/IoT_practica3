@@ -742,8 +742,12 @@ def p_luz(mon, res, a, preguntar=input):
     mon.esperar("servo_destino", t0, a.timeout_orden, grupo="expuesto")
 
     espera = "unos segundos" if a.ldr_simulado else "5 minutos"
+    # El cronómetro arranca con la primera lectura oscura desde que aparece el aviso, no
+    # desde el Enter: se suele tapar el LDR antes de presionarlo (el 24-11 fueron ~70 s,
+    # y el tiempo de R5 salió 228,6 s en lugar de 301,1 s).
+    t_aviso = time.time()
     paso(f"\n[2/4] TAPEN el LDR y presionen Enter. Manténganlo tapado unos {espera}... ", "ldr_oscuro")
-    t_osc = _esperar_nivel(mon, time.time() - 1, 10, oscuro=True)
+    t_osc = _esperar_nivel(mon, t_aviso, 10, oscuro=True)
     if not t_osc:
         raise Fallo("el nivel del LDR no bajó de 350 (revisen luz_local.h)")
     r5 = mon.esperar("r5", t_osc - 0.5, objetivo_ms / 1000 + 5)

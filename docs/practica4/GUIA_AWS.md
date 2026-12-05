@@ -97,7 +97,7 @@ Si después del cambio aparece `AccessDeniedException` en CloudWatch al consulta
 ## 5. Actualizar la Lambda
 
 1. Abrir **Lambda → `tendedero-inteligente-alexa` → Code → Upload from → .zip file**.
-2. Subir [lambda_deployment_p3.zip](../../lambda/lambda_deployment_p3.zip). El nombre del archivo no cambió, pero su contenido sí.
+2. Generar el paquete con `python tools/empaquetar_lambda.py` y subir `lambda/build/lambda_deployment.zip`. El ZIP no se versiona: se arma con el código fuente y las versiones de [requirements.txt](../../lambda/requirements.txt).
 3. En **Configuration → Environment variables**:
 
 | Variable | Acción | Valor |
