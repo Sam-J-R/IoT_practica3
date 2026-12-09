@@ -129,6 +129,20 @@ class StaticContract(unittest.TestCase):
         self.assertIn("*.zip", ignorados)
         self.assertFalse((ROOT / "lambda" / "lambda_deployment_p3.zip").exists()
                          and _versionado("lambda/lambda_deployment_p3.zip"))
+        self.assertNotIn("!lambda/lambda_deployment_p3.zip", ignorados)
+
+    def test_paquete_reproducible_para_la_lambda(self):
+        # Todas las dependencias fijadas con == y descargadas para Linux/Python 3.11,
+        # para que el ZIP no dependa del día ni de la PC en que se genera.
+        lineas = [l.strip() for l in (ROOT / "lambda" / "requirements.txt").read_text(encoding="utf-8").splitlines()
+                  if l.strip() and not l.lstrip().startswith("#")]
+        self.assertTrue(all("==" in l for l in lineas), lineas)
+        nombres = {l.split("==")[0].lower().replace("_", "-") for l in lineas}
+        for indirecta in ("ask-sdk-runtime", "python-dateutil", "requests", "urllib3", "certifi"):
+            self.assertIn(indirecta, nombres)
+        script = (ROOT / "tools" / "empaquetar_lambda.py").read_text(encoding="utf-8")
+        for opcion in ('"--no-deps"', '"manylinux2014_x86_64"', '"3.11"', '"--only-binary=:all:"'):
+            self.assertIn(opcion, script)
 
     def test_binding_ops_present(self):
         source = (ROOT / "lambda" / "lambda_function.py").read_text(encoding="utf-8")

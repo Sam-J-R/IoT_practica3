@@ -1,7 +1,9 @@
 """Construye el paquete de despliegue de la Lambda de Alexa.
 
 El ZIP no se versiona: se genera a partir del código fuente y de las versiones
-fijadas en lambda/requirements.txt.
+fijadas en lambda/requirements.txt (todas, también las indirectas; por eso se
+instala con --no-deps). Los paquetes se descargan para la plataforma de la
+Lambda (Linux x86_64, Python 3.11), no para la PC que genera el paquete.
 
     python tools/empaquetar_lambda.py
 
@@ -26,13 +28,18 @@ REQUISITOS = RAIZ / "lambda" / "requirements.txt"
 SALIDA = RAIZ / "lambda" / "build" / "lambda_deployment.zip"
 # Fecha fija para que dos construcciones con las mismas versiones den el mismo ZIP.
 FECHA_FIJA = (2026, 1, 1, 0, 0, 0)
+# Plataforma de la Lambda (runtime python3.11, x86_64). pip descarga los paquetes para
+# ella aunque el script corra en Windows, macOS u otra versión de Python.
+PLATAFORMA_LAMBDA = ["--platform", "manylinux2014_x86_64", "--implementation", "cp",
+                     "--python-version", "3.11", "--only-binary=:all:"]
 
 
 def instalar_dependencias(destino):
     """Instala las dependencias fijadas en una carpeta, sin tocar el Python del sistema."""
     subprocess.run(
         [sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
-         "--no-compile", "--target", str(destino), "-r", str(REQUISITOS)],
+         "--no-compile", "--no-deps", *PLATAFORMA_LAMBDA,
+         "--target", str(destino), "-r", str(REQUISITOS)],
         check=True,
     )
 
@@ -40,13 +47,21 @@ def instalar_dependencias(destino):
 def escribir_zip(carpeta, salida):
     """Comprime la carpeta en orden alfabético y con fechas fijas."""
     salida.parent.mkdir(parents=True, exist_ok=True)
-    archivos = sorted(p for p in carpeta.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+    # bin/ trae los lanzadores de consola que crea pip (en Windows, .exe que cambian en
+    # cada instalación): la Lambda no los usa y harían que el SHA-256 cambie siempre.
+    archivos = sorted(p for p in carpeta.rglob("*") if p.is_file() and "__pycache__" not in p.parts
+                      and p.relative_to(carpeta).parts[0] != "bin")
     with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as paquete:
         for ruta in archivos:
             info = zipfile.ZipInfo(ruta.relative_to(carpeta).as_posix(), FECHA_FIJA)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
-            paquete.writestr(info, ruta.read_bytes())
+            datos = ruta.read_bytes()
+            if ruta.name == "RECORD":
+                # Quita del inventario de pip las líneas de los lanzadores excluidos.
+                datos = b"".join(l for l in datos.splitlines(keepends=True)
+                                 if not l.startswith(b"../../bin/"))
+            paquete.writestr(info, datos)
 
 
 def sha256_base64(ruta):

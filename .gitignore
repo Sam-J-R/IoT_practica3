@@ -30,9 +30,6 @@ docs/practica4/GUIA_ESTUDIO.md
 # Copias locales, respaldos y paquetes generados (no forman parte de la entrega)
 firmware_respaldo/
 estructura.txt
-*.zip
-!lambda/lambda_deployment_p3.zip
-
 
 # Paquetes de despliegue: se generan con tools/empaquetar_lambda.py
 *.zip

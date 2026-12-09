@@ -135,6 +135,7 @@ El diseño parte de cuatro reportes para el usuario: secado, mejor momento para 
 | LDR y LED | `firmware/include/LogicaEdge.h`, `firmware/src/Tendedero.cpp`, `firmware/include/config.h`, `lambda/lambda_function.py` y el ZIP, `lambda/supervisor/lambda_function.py`, `alexa/interaction-model-es-MX.json`, `tools/probar_esp32.py`, `tools/casos_alexa.json`, pruebas | R5 resguarda de noche; R2 solo con luz; luz por voz con apagado a los 10 min; motivo en la consulta de posición. |
 | Espera mínima | `firmware/include/config.h`, `lambda/lambda_function.py` y el ZIP, `lambda/almacenamiento/lambda_function.py`, pruebas y `tools/casos_alexa.json` | `minutos_reexponer` pasa de 5–240 a 15–240. |
 | Varios tendederos | `tests/fake_vinculaciones.py` (nuevo), `tests/test_lambda_integration.py`, `tests/test_herramientas_nube.py`, `tests/test_static_contract.py` | Tabla con clave compuesta en memoria; pruebas de varios tendederos, nombres, tope, renombrado y desvinculación. |
+| Paquete de la Lambda (después de la entrega) | `lambda/lambda_deployment_p3.zip` (eliminado), `tools/empaquetar_lambda.py` (nuevo), `lambda/requirements.txt`, `.gitignore` | El ZIP ya no se versiona. Se genera con el script, con todas las dependencias fijadas en las versiones del ZIP entregado y descargadas para Linux x86_64 y Python 3.11. Las filas anteriores que mencionan «el ZIP» se refieren a ese archivo eliminado. |
 
 ## 3. Pasos para cada integrante
 

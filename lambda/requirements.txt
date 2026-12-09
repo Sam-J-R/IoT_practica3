@@ -1,4 +1,16 @@
 # Versiones exactas del paquete que genera tools/empaquetar_lambda.py.
+# Se fijan también las dependencias indirectas, con las versiones del ZIP que se
+# desplegó y probó en la entrega (lambda_deployment_p3.zip), para que el paquete
+# no cambie según el día en que se genera.
 ask-sdk-core==1.19.0
 ask-sdk-model==1.82.0
+ask-sdk-runtime==1.19.0
+certifi==2026.10.23
+charset-normalizer==3.5.2
+idna==3.20
+python-dateutil==3.0.0
+requests==2.34.2
+six==1.17.0
+tzdata==2026.6
+urllib3==2.8.0
 # boto3 no se empaqueta: lo provee el runtime de Python de AWS Lambda.
