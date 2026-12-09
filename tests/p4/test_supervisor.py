@@ -75,6 +75,19 @@ class SupervisorTests(unittest.TestCase):
     def exposiciones(self):
         return [d for _, d in self.aws.shadow_updates if d["state"]["desired"].get("posicion") == "expuesto"]
 
+    def test_r2_no_reexpone_la_ropa_ya_seca(self):
+        # R6 la guardo porque ya estaba seca: sacarla otra vez solo la destine.
+        carga = {"tipo": "media", "id": 1, "estado": "seca", "progreso": 100}
+        self.shadow(posicion="resguardado", origen="edge", agua_detectada=False, oscuro=False, carga=carga)
+        self.hist.query_items = [{"thingName": "tendedero-uno", "sk": "lectura#" + hace(1), "tipo": "lectura"}]
+        self.handler({}, None)
+        self.assertEqual(self.exposiciones(), [])
+        # Con una carga nueva secandose, R2 vuelve a exponer como siempre.
+        self.aws.shadows["tendedero-uno"]["reported"]["carga"] = {**carga, "id": 2, "estado": "secando",
+                                                                  "progreso": 0}
+        self.handler({}, None)
+        self.assertEqual(len(self.exposiciones()), 1)
+
     def test_r2_no_expone_de_noche(self):
         self.shadow(posicion="resguardado", origen="edge", agua_detectada=False, oscuro=True)
         self.hist.query_items = [

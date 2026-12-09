@@ -20,3 +20,9 @@ enum class Luz : uint8_t { Desconocida, Apagada, Encendida };
 // Voz = Lambda de Alexa; Edge = reglas R1/R5 o apagado automatico del LED en el
 // ESP32; Nube = Lambdas de logica.
 enum class Origen : uint8_t { Ninguno, Voz, Edge, Nube };
+
+// Carga de ropa tendida (regla R6). El tipo de tela fija cuanto tarda en secar.
+// Ligera: camisetas, sinteticos, ropa deportiva. Media: algodon, camisas,
+// sabanas. Pesada: toallas, jeans, frazadas. Ninguna = no hay carga declarada.
+enum class TipoCarga : uint8_t { Ninguna, Ligera, Media, Pesada };
+enum class EstadoCarga : uint8_t { SinCarga, Secando, Seca };

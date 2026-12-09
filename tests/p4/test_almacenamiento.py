@@ -110,6 +110,32 @@ class AlmacenamientoTests(unittest.TestCase):
                       "thingName": "tendedero-uno", "ts": AHORA_MS}, None)
         self.assertEqual([i["cambio"] for i in self.tabla.items], ["luz"])
 
+    def cambio(self, actual, anterior):
+        self.handler({"actual": actual, "anterior": anterior, "thingName": "tendedero-uno", "ts": AHORA_MS}, None)
+        return [i for i in self.tabla.items if i.get("cambio") == "carga"]
+
+    def test_eventos_de_carga_nueva_y_seca(self):
+        secando = {"tipo": "pesada", "id": 5000, "estado": "secando", "progreso": 0}
+        nueva, = self.cambio({"posicion": "expuesto", "carga": secando}, {"posicion": "expuesto"})
+        self.assertEqual((nueva["tipo_carga"], nueva["estado_carga"], nueva["progreso"]), ("pesada", "secando", 0))
+        self.assertEqual(nueva["tipo"], "evento")
+        self.tabla.items.clear()
+        # El progreso cambia cada minuto y no es un evento.
+        self.assertEqual(self.cambio({"carga": {**secando, "progreso": 40}}, {"carga": secando}), [])
+        seca, = self.cambio({"posicion": "resguardado", "carga": {**secando, "estado": "seca", "progreso": 100}},
+                            {"posicion": "expuesto", "carga": {**secando, "progreso": 99}})
+        self.assertEqual((seca["estado_carga"], seca["posicion"]), ("seca", "resguardado"))
+
+    def test_carga_invalida_descarta_el_mensaje(self):
+        resultado = self.handler(self.lectura(carga={"tipo": "mojadisima", "id": 1, "estado": "secando",
+                                                     "progreso": 10}), None)
+        self.assertIn("descartado", resultado)
+        self.assertEqual(self.tabla.items, [])
+
+    def test_lectura_no_guarda_la_carga(self):
+        self.handler(self.lectura(carga={"tipo": "ligera", "id": 1, "estado": "secando", "progreso": 10}), None)
+        self.assertNotIn("carga", self.tabla.items[0])
+
     def test_evento_de_agua_y_posicion_a_la_vez(self):
         self.handler({"actual": {"posicion": "resguardado", "origen": "edge", "agua_detectada": True},
                       "anterior": {"posicion": "expuesto", "agua_detectada": False},

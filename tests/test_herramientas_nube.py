@@ -97,7 +97,9 @@ class ProbarLambdaTests(unittest.TestCase):
         fallas = [f for f in filas if f[2] != "PASA"]
         self.assertEqual(fallas, [], "\n".join(map(str, fallas)))
         self.assertEqual(len(filas), 29)
-        self.assertEqual(self.vinculos.de(usuario), {}, "el último caso debe dejar al usuario desvinculado")
+        # El registro "#intentos" (codigos equivocados de C17) no es un tendedero.
+        tendederos = {t: i for t, i in self.vinculos.de(usuario).items() if not t.startswith("#")}
+        self.assertEqual(tendederos, {}, "el último caso debe dejar al usuario desvinculado")
 
     def test_detecta_una_respuesta_distinta(self):
         casos = [{"id": "X", "nombre": "x", "lambda": {"tipo": "LaunchRequest"}, "espera": "otra cosa"}]

@@ -9,19 +9,24 @@ Diseño de los reportes para el **usuario del tendedero**: la persona que lo tie
 
 En las tablas, «Consulta» es la operación sobre `tendedero_historico` con `thingName` = el tendedero elegido.
 
-## A. Secado de la semana
+## A. Secado
 
-**Decisión:** ¿ya está seca la ropa o conviene dejarla más tiempo?
+**Decisión:** ¿ya está seca la ropa o falta? ¿A qué hora puedo recogerla?
 
-<img src="mockups/reporte-a.png" alt="Reporte de secado de la semana" width="360">
+<img src="mockups/reporte-a.png" alt="Reporte de secado" width="360">
+
+La ropa no debe quedarse al sol todo el día: el sol destiñe la tela. Por eso la tarjeta de arriba no compara horas afuera, sino el avance de la carga que se tendió hoy (R6), y avisa que se guardará sola al secarse.
 
 | Elemento | Consulta | Cálculo |
 |---|---|---|
+| Progreso de la carga | Shadow (`reported.carga`) | `progreso` lo calcula el ESP32 con la dosis de luz que recibió la ropa afuera (R6). Si no hay carga, la tarjeta invita a decir «Alexa, tendí toallas» |
+| Hora estimada | Shadow (`reported.carga`, `reported.nivel_luz`) | Minutos de sol pleno que faltan (`(100 − progreso) %` del objetivo del tipo: 90, 180 o 300) divididos por la tasa con la luz actual (30 % a la sombra a 100 % con sol pleno). Es una estimación: si la luz cambia, cambia la hora |
+| Tendida a las | `sk BETWEEN evento#<hoy 00:00> AND evento#<hoy 23:59>` | Evento `cambio = carga` con `estado_carga = secando` |
 | Horas afuera hoy | `sk BETWEEN evento#<hoy 00:00> AND evento#<hoy 23:59>` | Suma de los intervalos entre un evento de posición `expuesto` y el siguiente `resguardado` |
 | Horas de luz hoy | La misma | Intervalo entre el evento de luz `oscuro = false` (amanecer) y el siguiente `oscuro = true` (anochecer) |
 | Línea de hoy | La misma | Un tramo por cada evento de posición; las marcas de lluvia son los eventos de agua. El motivo de cada resguardo sale de `agua_detectada` y `oscuro` del evento de posición |
 | Horas por día | `sk BETWEEN evento#<hace 7 días> AND evento#<hoy>` | Los mismos cálculos, agrupados por día |
-| «¿Ya está seca?» | La misma | Horas afuera de hoy comparadas con el promedio de los 7 días |
+| Cargas de la semana | `sk BETWEEN evento#<hace 7 días> AND evento#<hoy>` | Pares de eventos `cambio = carga`: `secando` → `seca` con el mismo `id` da el tiempo de secado; el evento de posición `resguardado` con `origen = edge` que le sigue es el resguardo de R6 |
 
 ## B. Mejor momento para tender
 

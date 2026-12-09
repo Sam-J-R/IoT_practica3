@@ -31,9 +31,24 @@ class StaticContract(unittest.TestCase):
         required = {
             "VincularThingIntent", "ListarTendederosIntent", "DesvincularThingIntent",
             "ConsultarAguaIntent", "ExponerTendederoIntent", "ResguardarTendederoIntent",
-            "ConsultarPosicionIntent", "CalibrarSensorIntent", "ConsultarCalibracionIntent"
+            "ConsultarPosicionIntent", "CalibrarSensorIntent", "ConsultarCalibracionIntent",
+            "TenderRopaIntent", "ConsultarSecadoIntent",
         }
         self.assertTrue(required <= intents)
+        # Cada intent propio del modelo tiene su handler en la Lambda.
+        source = (ROOT / "lambda" / "lambda_function.py").read_text(encoding="utf-8")
+        for name in intents:
+            if not name.startswith("AMAZON."):
+                self.assertIn('"{}"'.format(name), source, name)
+
+    def test_tipos_de_ropa_coinciden_con_la_lambda(self):
+        model = json.loads((ROOT / "alexa" / "interaction-model-es-MX.json").read_text(encoding="utf-8"))
+        tipos = {t["name"]: t for t in model["interactionModel"]["languageModel"]["types"]}
+        ids = {v["id"] for v in tipos["TipoRopa"]["values"]}
+        self.assertEqual(ids, {"ligera", "media", "pesada"})
+        intents = {i["name"]: i for i in model["interactionModel"]["languageModel"]["intents"]}
+        slots = {s["name"]: s["type"] for s in intents["TenderRopaIntent"]["slots"]}
+        self.assertEqual(slots, {"tipo": "TipoRopa", "nombre": "NombreTendedero"})
         self.assertFalse(any("led" in name.casefold() for name in intents))
 
     def test_aws_policies_parse(self):

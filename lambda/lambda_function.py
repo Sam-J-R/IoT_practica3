@@ -26,12 +26,23 @@ de vinculaciones). Cada orden se dirige asi:
 No hay un tendedero "activo" guardado: nunca se actua sobre uno que el usuario
 no eligio en esa orden. Con varios, la respuesta empieza con el nombre del
 tendedero para confirmar sobre cual se actuo.
+
+Secado estimado (R6): el usuario dice que tendio ropa y de que tipo ("tendi
+toallas"); la Lambda escribe desired.carga = {tipo, id}. El ESP32 estima el
+secado con la luz recibida afuera, lo publica en reported.carga y, en modo
+automatico, guarda la ropa cuando esta seca. "Ya esta seca mi ropa?" lee ese
+progreso. Es una estimacion: la respuesta lo dice.
+
+Limite de intentos de vinculacion: despues de MAX_INTENTOS codigos que no
+existen en una hora, el usuario no puede vincular durante MINUTOS_BLOQUEO.
+Asi no se puede probar codigos al azar hasta dar con el tendedero de otro.
 """
 
 import json
 import logging
 import os
 import re
+import math
 import time
 import unicodedata
 from datetime import datetime, timezone
@@ -75,6 +86,33 @@ CONDICIONES = {
 }
 
 
+# Tipos de carga de ropa (R6) y minutos de sol pleno que necesita cada uno.
+# Deben coincidir con SECADO_MINUTOS_* de firmware/include/config.h.
+MINUTOS_SECADO = {"ligera": 90, "media": 180, "pesada": 300}
+# Como se nombra cada tipo en las respuestas.
+DESCRIPCION_CARGA = {
+    "ligera": "ropa ligera, como camisetas o ropa deportiva",
+    "media": "ropa de algodón, como camisas o sábanas",
+    "pesada": "ropa pesada, como toallas o jeans",
+}
+# Palabras que puede decir el usuario -> tipo de carga (si Alexa no resolvio el sinonimo).
+ROPA_HABLADA = {
+    "ligera": "ligera", "ropa ligera": "ligera", "camisetas": "ligera", "poleras": "ligera",
+    "ropa deportiva": "ligera", "ropa interior": "ligera", "sinteticos": "ligera", "sintéticos": "ligera",
+    "media": "media", "ropa normal": "media", "algodon": "media", "algodón": "media",
+    "camisas": "media", "sabanas": "media", "sábanas": "media", "ropa": "media", "la ropa": "media",
+    "pesada": "pesada", "ropa pesada": "pesada", "toallas": "pesada", "jeans": "pesada",
+    "frazadas": "pesada", "cobijas": "pesada", "chompas": "pesada", "sudaderas": "pesada",
+}
+
+# Limite de codigos de vinculacion equivocados por usuario.
+MAX_INTENTOS = int(os.getenv("MAX_INTENTOS_VINCULACION", "5"))
+MINUTOS_VENTANA_INTENTOS = int(os.getenv("MINUTOS_VENTANA_INTENTOS", "60"))
+MINUTOS_BLOQUEO = int(os.getenv("MINUTOS_BLOQUEO_VINCULACION", "60"))
+# Item de control en la tabla de vinculaciones. Un nombre de Thing de AWS no
+# puede llevar "#", asi que nunca choca con un tendedero real.
+CLAVE_INTENTOS = "#intentos"
+
 # Tope de tendederos por usuario: acota la Query de cada solicitud y la lista
 # que Alexa lee al preguntar en cual actuar.
 MAX_TENDEDEROS = 10
@@ -100,12 +138,31 @@ class BindingRepository:
         self._table = boto3.resource("dynamodb", region_name=REGION).Table(BINDINGS_TABLE)
 
     def list(self, user_id):
-        """Todos los tendederos del usuario (una Query por particion)."""
-        return self._table.query(
+        """Todos los tendederos del usuario (una Query por particion).
+
+        Excluye el item de control de intentos ("#intentos"), que no es un tendedero.
+        """
+        items = self._table.query(
             KeyConditionExpression="userId = :u",
             ExpressionAttributeValues={":u": user_id},
             ConsistentRead=True,
         ).get("Items", [])
+        return [i for i in items if not str(i.get("thingName", "")).startswith("#")]
+
+    def intentos(self, user_id):
+        """Item de control de codigos equivocados del usuario, o {} si no hay."""
+        items = self._table.query(
+            KeyConditionExpression="userId = :u AND thingName = :t",
+            ExpressionAttributeValues={":u": user_id, ":t": CLAVE_INTENTOS},
+            ConsistentRead=True,
+        ).get("Items", [])
+        return items[0] if items else {}
+
+    def guardar_intentos(self, user_id, registro):
+        self._table.put_item(Item={"userId": user_id, "thingName": CLAVE_INTENTOS, **registro})
+
+    def borrar_intentos(self, user_id):
+        self._table.delete_item(Key={"userId": user_id, "thingName": CLAVE_INTENTOS})
 
     def bind(self, user_id, thing_name, nombre, fecha_vinculacion=None):
         """Crea la vinculacion o, si ya existia, le cambia el nombre."""
@@ -118,6 +175,29 @@ class BindingRepository:
 
     def unbind(self, user_id, thing_name):
         self._table.delete_item(Key={"userId": user_id, "thingName": thing_name})
+
+
+def minutos_bloqueo_restantes(registro, ahora):
+    """Minutos (redondeados hacia arriba) que faltan para poder vincular; 0 si no hay bloqueo."""
+    hasta = int(registro.get("bloqueadoHasta") or 0)
+    return math.ceil((hasta - ahora) / 60) if hasta > ahora else 0
+
+
+def registrar_fallo(registro, ahora):
+    """Nuevo registro tras un codigo que no existe.
+
+    Cuenta los fallos dentro de una ventana de MINUTOS_VENTANA_INTENTOS. Al llegar a
+    MAX_INTENTOS bloquea MINUTOS_BLOQUEO y reinicia la cuenta. Devuelve
+    (registro, intentos_restantes); 0 restantes significa que quedo bloqueado.
+    """
+    desde = int(registro.get("desde") or 0)
+    fallos = int(registro.get("fallos") or 0)
+    if not desde or ahora - desde >= MINUTOS_VENTANA_INTENTOS * 60:
+        desde, fallos = ahora, 0
+    fallos += 1
+    if fallos >= MAX_INTENTOS:
+        return {"fallos": 0, "desde": ahora, "bloqueadoHasta": ahora + MINUTOS_BLOQUEO * 60}, 0
+    return {"fallos": fallos, "desde": desde, "bloqueadoHasta": 0}, MAX_INTENTOS - fallos
 
 
 def clave_nombre(nombre):
@@ -216,6 +296,16 @@ class ShadowService:
             raise ValueError("Estado de la luz no válido")
         self._update_desired(thing_name, {"led": estado})
 
+    def request_load(self, thing_name, tipo):
+        """Avisa al ESP32 que se tendio una carga de ropa nueva de ese tipo.
+
+        El id (hora en milisegundos) distingue dos cargas del mismo tipo, igual
+        que en la calibracion.
+        """
+        if tipo not in MINUTOS_SECADO:
+            raise ValueError("Tipo de carga no válido")
+        self._update_desired(thing_name, {"carga": {"tipo": tipo, "id": int(time.time() * 1000)}})
+
     def request_calibration(self, thing_name, condicion):
         """Pide al ESP32 medir el sensor en la condicion indicada.
 
@@ -298,6 +388,21 @@ def _modo(handler_input):
     return MODOS_HABLADOS.get(phrase, "")
 
 
+def _tipo_carga(handler_input):
+    """Normaliza el slot tipo a "ligera", "media" o "pesada"; cadena vacia si no se entiende."""
+    slot = _slot_object(handler_input, "tipo")
+    try:
+        for authority in slot.resolutions.resolutions_per_authority:
+            if authority.values:
+                resolved = authority.values[0].value.id
+                if resolved in MINUTOS_SECADO:
+                    return resolved
+    except (AttributeError, TypeError):
+        pass
+    phrase = re.sub(r"\s+", " ", _slot(handler_input, "tipo")).casefold()
+    return ROPA_HABLADA.get(phrase, "")
+
+
 def _minutos(handler_input):
     """Entero del slot minutos, o None si no es un numero."""
     digits = re.sub(r"\D", "", _slot(handler_input, "minutos"))
@@ -341,6 +446,15 @@ def _preguntar_nombre(handler_input, vinculos, pregunta):
     intent = handler_input.request_envelope.request.intent
     return (handler_input.response_builder.speak(texto).ask(texto)
             .add_directive(ElicitSlotDirective(slot_to_elicit="nombre", updated_intent=intent))
+            .response)
+
+
+def _preguntar_slot(handler_input, slot, pregunta):
+    """Pide un slot y conserva el intent con los que ya tiene (como _preguntar_nombre)."""
+    intent = handler_input.request_envelope.request.intent
+    prefijo = handler_input.attributes_manager.request_attributes.get("prefijo", "")
+    return (handler_input.response_builder.speak(prefijo + pregunta).ask(pregunta)
+            .add_directive(ElicitSlotDirective(slot_to_elicit=slot, updated_intent=intent))
             .response)
 
 
@@ -399,12 +513,34 @@ class VincularHandler(AbstractRequestHandler):
 
     def handle(self, handler_input):
         def work():
+            repo = BindingRepository()
+            user_id = _user_id(handler_input)
+            ahora = int(time.time())
+            registro = repo.intentos(user_id)
+            espera = minutos_bloqueo_restantes(registro, ahora)
+            if espera:
+                return _answer(handler_input, "Por seguridad, la vinculación está en pausa porque se dijeron varios códigos incorrectos. Inténtalo de nuevo en {} {}.".format(
+                    espera, "minuto" if espera == 1 else "minutos"))
             codigo = _codigo(handler_input)
             if not codigo:
                 return _answer(handler_input, "Dime el código de seis dígitos que está en la etiqueta de tu tendedero.")
             thing_name = DeviceRepository().find_thing(codigo)
             if not thing_name:
-                return _answer(handler_input, "No encontré un tendedero con ese código. Revisa la etiqueta e inténtalo de nuevo.")
+                # Solo cuenta un codigo bien formado que no existe: es lo que haria
+                # alguien que prueba numeros al azar.
+                nuevo, restantes = registrar_fallo(registro, ahora)
+                repo.guardar_intentos(user_id, nuevo)
+                if restantes == 0:
+                    return _answer(handler_input, "No encontré un tendedero con ese código. Por seguridad, después de {} códigos incorrectos pauso la vinculación durante {} minutos.".format(
+                        MAX_INTENTOS, MINUTOS_BLOQUEO))
+                aviso = ""
+                if restantes <= 2:
+                    aviso = " Te {} {} {} antes de una pausa de {} minutos.".format(
+                        "queda" if restantes == 1 else "quedan", restantes,
+                        "intento" if restantes == 1 else "intentos", MINUTOS_BLOQUEO)
+                return _answer(handler_input, "No encontré un tendedero con ese código. Revisa la etiqueta e inténtalo de nuevo." + aviso)
+            if registro:
+                repo.borrar_intentos(user_id)
             try:
                 ShadowService().assert_thing_exists(thing_name)
             except ClientError as exc:
@@ -412,8 +548,6 @@ class VincularHandler(AbstractRequestHandler):
                     raise
                 return _answer(handler_input, "Ese código corresponde a un tendedero que ya no está registrado.")
 
-            repo = BindingRepository()
-            user_id = _user_id(handler_input)
             vinculos = repo.list(user_id)
             existente = next((v for v in vinculos if v["thingName"] == thing_name), None)
             nombre = _nombre(handler_input)
@@ -541,6 +675,8 @@ def motivo_posicion(reported, desired):
     lluvia = reported.get("agua_detectada") is True
     noche = reported.get("oscuro") is True
     origen = reported.get("origen")
+    carga = reported.get("carga") or {}
+    seca = carga.get("estado") == "seca"
 
     if posicion == "resguardado":
         if origen == "voz":
@@ -551,9 +687,13 @@ def motivo_posicion(reported, desired):
             frase = "el tendedero está resguardado porque está lloviendo."
         elif noche:
             frase = "el tendedero está resguardado porque ya oscureció."
+        elif seca and origen == "edge":
+            frase = "el tendedero está resguardado porque la ropa ya está seca, para que el sol no la destiña."
         else:
             frase = "el tendedero está resguardado por la protección automática, porque llovió o anocheció."
-        if origen != "voz" and automatico:
+        if seca and origen == "edge" and not lluvia and not noche:
+            frase += " No volverá a salir sola: cuando tiendas otra carga, avísame."
+        elif origen != "voz" and automatico:
             minutos = reported.get("minutos_reexponer")
             espera = " pasen {} minutos sin agua".format(minutos) if isinstance(minutos, int) else " pare la lluvia"
             frase += " Volverá a salir cuando{} y haya luz.".format(espera)
@@ -565,13 +705,91 @@ def motivo_posicion(reported, desired):
         if manual:
             frase += " Está en modo manual: si llueve o anochece, no se resguardará solo."
         elif automatico:
-            frase += " Se resguardará solo si llueve o anochece."
+            frase += " Se resguardará solo si llueve o anochece"
+            frase += ", o cuando la ropa esté seca." if carga.get("estado") == "secando" else "."
 
     texto = "Según el último reporte, " + frase
     pedida = desired.get("posicion")
     if pedida in POSICIONES and pedida != posicion:
         texto += " Existe una orden pendiente para dejarlo {}.".format(pedida)
     return texto
+
+
+def _duracion_hablada(minutos):
+    """Duracion aproximada para decirla: 45 -> 'unos 45 minutos', 90 -> 'una hora y media'."""
+    if minutos < 50:
+        return "unos {} minutos".format(max(5, int(round(minutos / 5.0)) * 5))
+    horas, media = divmod(int(round(minutos / 30.0)), 2)
+    base = "una hora" if horas == 1 else "unas {} horas".format(horas)
+    return base + (" y media" if media else "")
+
+
+def estado_secado(reported, desired):
+    """Respuesta a "ya esta seca mi ropa?" con el secado estimado por el ESP32."""
+    pedida = desired.get("carga") or {}
+    carga = reported.get("carga") or {}
+    if pedida.get("id") and pedida.get("id") != carga.get("id"):
+        return "Todavía no recibo la carga que me dijiste. Verifica que el tendedero esté encendido y conectado."
+    tipo = carga.get("tipo")
+    if tipo not in MINUTOS_SECADO or carga.get("estado") not in ("secando", "seca"):
+        return "No sé qué ropa tendiste. Cuando tiendas, dímelo, por ejemplo: tendí toallas, o tendí ropa de algodón. Así calculo cuándo estará seca."
+    descripcion = DESCRIPCION_CARGA[tipo].split(",")[0]
+    if carga["estado"] == "seca":
+        texto = "Sí, es probable que ya esté seca: tu {} recibió el sol que suele necesitar.".format(descripcion)
+        if reported.get("posicion") == "resguardado" and reported.get("origen") == "edge":
+            texto += " La guardé bajo el techo para que el sol no la destiña."
+        elif reported.get("posicion") == "expuesto":
+            texto += " Sigue afuera, así que te conviene recogerla."
+        return texto + " Es una estimación con la luz que recibió, no una medición de la ropa."
+    progreso = carga.get("progreso") if isinstance(carga.get("progreso"), int) else 0
+    falta = MINUTOS_SECADO[tipo] * (100 - progreso) / 100.0
+    texto = "Todavía no. Tu {} lleva {} por ciento del secado estimado. Con buen sol le faltan {}.".format(
+        descripcion, progreso, _duracion_hablada(falta))
+    if reported.get("agua_detectada") is True:
+        texto += " Ahora está lloviendo, así que no avanza."
+    elif reported.get("oscuro") is True:
+        texto += " De noche no avanza."
+    elif reported.get("posicion") == "resguardado":
+        texto += " Ahora está bajo el techo, así que no avanza hasta que vuelva a salir."
+    return texto
+
+
+class TenderRopaHandler(AbstractRequestHandler):
+    """El usuario tendio ropa: empieza a contar su secado (R6)."""
+
+    def can_handle(self, handler_input):
+        return ask_utils.is_intent_name("TenderRopaIntent")(handler_input)
+
+    def handle(self, handler_input):
+        def work():
+            thing_name = _destino(handler_input)
+            tipo = _tipo_carga(handler_input)
+            if not tipo:
+                return _preguntar_slot(handler_input, "tipo", "¿Qué tendiste? Puedes decir: toallas, jeans, camisetas o ropa de algodón.")
+            shadow = ShadowService()
+            reported = shadow.read(thing_name).get("reported", {})
+            shadow.request_load(thing_name, tipo)
+            texto = "Listo, cuento el secado de tu {}. Con buen sol suele tardar {}.".format(
+                DESCRIPCION_CARGA[tipo], _duracion_hablada(MINUTOS_SECADO[tipo]))
+            if reported.get("modo") == "manual":
+                texto += " Estás en modo manual: no la guardaré sola, pero puedes preguntarme si ya está seca."
+            else:
+                texto += " Cuando esté seca la guardaré bajo el techo para que el sol no la destiña."
+            if reported.get("posicion") == "resguardado":
+                texto += " Ahora está bajo el techo; el secado avanza cuando esté expuesta."
+            return _answer(handler_input, texto)
+        return _run_safe(handler_input, work)
+
+
+class ConsultarSecadoHandler(AbstractRequestHandler):
+    def can_handle(self, handler_input):
+        return ask_utils.is_intent_name("ConsultarSecadoIntent")(handler_input)
+
+    def handle(self, handler_input):
+        def work():
+            state = ShadowService().read(_destino(handler_input))
+            return _answer(handler_input, estado_secado(state.get("reported", {}), state.get("desired", {})))
+        return _run_safe(handler_input, work)
 
 
 class ConsultarPosicionHandler(AbstractRequestHandler):
@@ -731,7 +949,7 @@ class HelpHandler(AbstractRequestHandler):
         return ask_utils.is_intent_name("AMAZON.HelpIntent")(handler_input)
 
     def handle(self, handler_input):
-        return _answer(handler_input, "Puedes vincular tus tendederos con su código y un nombre, preguntar qué tendederos tienes, preguntar por el agua, exponer o resguardar la ropa, preguntar cómo está el tendedero y por qué, calibrar el sensor, cambiar a modo automático o manual, decir cuántos minutos esperar para volver a exponer, y encender o apagar la luz para recoger la ropa.")
+        return _answer(handler_input, "Puedes vincular tus tendederos con su código y un nombre, preguntar qué tendederos tienes, preguntar por el agua, exponer o resguardar la ropa, preguntar cómo está el tendedero y por qué, decir qué ropa tendiste y preguntar si ya está seca, calibrar el sensor, cambiar a modo automático o manual, decir cuántos minutos esperar para volver a exponer, y encender o apagar la luz para recoger la ropa.")
 
 
 class StopHandler(AbstractRequestHandler):
@@ -768,6 +986,8 @@ builder.add_request_handler(ListarTendederosHandler())
 builder.add_request_handler(ComandoPosicionHandler())
 builder.add_request_handler(ConsultarAguaHandler())
 builder.add_request_handler(ConsultarPosicionHandler())
+builder.add_request_handler(TenderRopaHandler())
+builder.add_request_handler(ConsultarSecadoHandler())
 builder.add_request_handler(CalibrarSensorHandler())
 builder.add_request_handler(ConsultarCalibracionHandler())
 builder.add_request_handler(CambiarModoHandler())

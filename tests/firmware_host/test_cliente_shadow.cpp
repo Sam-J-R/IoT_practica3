@@ -180,6 +180,58 @@ static void calibracion_incompleta_sigue_pidiendo_get() {
   CHECK(publicado(BASE + "/get", ""), "pedido de calibracion sin condicion pide el Shadow (defecto 1)");
 }
 
+static void carga_de_ropa() {
+  TipoCarga tipo; uint64_t id = 0;
+  __mensaje(BASE + "/update/delta", "{\"version\":50,\"state\":{\"carga\":{\"tipo\":\"pesada\",\"id\":5000}}}");
+  atender();
+  CHECK(shadow.tomarCarga(tipo, id) && tipo == TipoCarga::Pesada && id == 5000,
+        "delta carga: entrega tipo pesada e id");
+  CHECK(!shadow.tomarCarga(tipo, id), "la carga se entrega una sola vez");
+  __publicados.clear();
+  __mensaje(BASE + "/update/delta", "{\"version\":51,\"state\":{\"carga\":{\"id\":6000}}}");
+  atender();
+  CHECK(publicado(BASE + "/get", "") && !shadow.tomarCarga(tipo, id),
+        "carga sin tipo en el delta (mismo tipo repetido): pide el Shadow");
+  __mensaje(BASE + "/get/accepted",
+            "{\"version\":52,\"state\":{\"desired\":{\"carga\":{\"tipo\":\"pesada\",\"id\":6000}}}}");
+  atender();
+  CHECK(shadow.tomarCarga(tipo, id) && id == 6000, "el GET completa la carga repetida");
+  __mensaje(BASE + "/update/delta", "{\"version\":53,\"state\":{\"carga\":{\"tipo\":\"humeda\",\"id\":7000}}}");
+  atender();
+  CHECK(!shadow.tomarCarga(tipo, id), "un tipo fuera del contrato se ignora");
+  // Reporte con carga.
+  __publicados.clear();
+  Telemetria t;
+  t.lecturaAdc = 100; t.agua = 0; t.posicion = Posicion::Expuesto;
+  t.tipoCarga = TipoCarga::Pesada; t.idCarga = 6000; t.estadoCarga = EstadoCarga::Secando; t.progresoCarga = 42;
+  EstadoCalibracion cal; cal.umbralSeco = 200; cal.umbralAgua = 600; cal.revision = 3;
+  reloj += 70000;
+  shadow.reportar(reloj, t, cal);
+  CHECK(publicado(BASE + "/update",
+                  "\"carga\":{\"tipo\":\"pesada\",\"id\":6000,\"estado\":\"secando\",\"progreso\":42}"),
+        "reported lleva la carga: tipo e id del pedido, estado y progreso");
+  std::string token;
+  for (const auto& p : __publicados) {
+    const auto i = p.datos.find("clientToken\":\"");
+    if (i != std::string::npos) token = p.datos.substr(i + 14, p.datos.find('"', i + 14) - i - 14);
+  }
+  __mensaje(BASE + "/update/accepted", "{\"clientToken\":\"" + token + "\"}");
+  atender();
+  __publicados.clear();
+  t.progresoCarga = 43;
+  shadow.reportar(reloj, t, cal);
+  CHECK(__publicados.empty(), "un punto de progreso no fuerza un reporte (viaja en el de 60 s)");
+  t.estadoCarga = EstadoCarga::Seca; t.progresoCarga = 100;
+  shadow.reportar(reloj, t, cal);
+  CHECK(publicado(BASE + "/update", "\"estado\":\"seca\",\"progreso\":100"),
+        "pasar a seca se reporta de inmediato");
+  __publicados.clear();
+  Telemetria sinCarga;
+  reloj += 70000;
+  shadow.reportar(reloj, sinCarga, cal);
+  CHECK(!publicado(BASE + "/update", "carga"), "sin carga declarada no se reporta el bloque");
+}
+
 int main() {
   get_entrega_orden_y_configuracion();
   delta_sin_origen_y_solo_modo();
@@ -188,6 +240,7 @@ int main() {
   reporte_incluye_modo_y_origen();
   calibracion_incompleta_sigue_pidiendo_get();
   luz_automatica();
+  carga_de_ropa();
   std::printf("%d/%d pasan\n", total - fallas, total);
   return fallas ? 1 : 0;
 }

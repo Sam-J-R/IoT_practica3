@@ -106,6 +106,7 @@ Si después del cambio aparece `AccessDeniedException` en CloudWatch al consulta
 | `DDB_BINDINGS_TABLE` | Mantener | `tendedero_vinculaciones` |
 | `DDB_DEVICES_TABLE` | **Agregar** | `tendedero_dispositivos` |
 | `THING_ALIASES_JSON` | **Eliminar** | Ya no se usa. |
+| `MAX_INTENTOS_VINCULACION`, `MINUTOS_VENTANA_INTENTOS`, `MINUTOS_BLOQUEO_VINCULACION` | Opcionales | Límite de intentos de vinculación. Sin ellas valen 5, 60 y 60. El registro de intentos usa la misma tabla `tendedero_vinculaciones` y los mismos permisos, así que no hay que cambiar IAM. |
 
 El handler (`lambda_function.lambda_handler`), el runtime y el trigger de Alexa no cambian.
 
@@ -264,6 +265,18 @@ La rúbrica recomienda configurar una alerta de facturación. Se hace una sola v
 4. Tomar una captura del presupuesto creado para las evidencias.
 
 Con la frecuencia de reporte de 60 s, el consumo estimado queda dentro de la capa gratuita (`python tools/estimar_costo.py`). La alerta avisa si algo se sale de lo previsto, por ejemplo un ESP32 que reporta en bucle.
+
+## 11. Secado (R6) y límite de intentos (después de la entrega)
+
+Solo hay que volver a subir código; no hay tablas, roles, reglas ni permisos nuevos.
+
+1. **Lambda de Alexa:** generar el ZIP y subirlo como en el paso 5.
+2. **`tendedero_supervisor`:** pegar el `lambda_function.py` nuevo y **Deploy** (R2 ya no vuelve a exponer la ropa seca).
+3. **`tendedero_almacenamiento`:** pegar el `lambda_function.py` nuevo y **Deploy** (valida `reported.carga` y guarda los eventos de carga).
+4. **Alexa:** pegar el modelo nuevo y compilar ([ALEXA.md](ALEXA.md)).
+5. **ESP32:** cargar el firmware nuevo.
+
+El orden importa poco, con una excepción: si el ESP32 nuevo reporta `carga` antes de actualizar `tendedero_almacenamiento`, la versión anterior descarta ese campo sin fallar.
 
 ## Orden de todo lo pendiente
 

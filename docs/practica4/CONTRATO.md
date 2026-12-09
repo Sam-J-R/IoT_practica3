@@ -11,7 +11,7 @@ Referencia para mantener compatibles el firmware, la Lambda y la Skill. Reemplaz
 - Shadow: clásico (sin nombre).
 - El actuador es un brazo que gira el tendedero hasta debajo de un techo fijo. Ya no existe una cubierta que se abre y se cierra.
 - Actuadores: el brazo (servo MG90S, principal) y un LED, la luz para recoger la ropa. Sensores: agua (MH, GPIO34) y luz (LDR, GPIO35), que detecta la noche.
-- Lógica automática: el ESP32 resguarda la ropa si detecta agua (R1) o si anochece (R5), en modo `automatico` y también sin Internet. La Nube vuelve a exponer la ropa cuando hay luz y no llueve (R2), registra alertas (R3) y, si hay demasiados movimientos, duplica la espera antes de volver a exponer (R4). Ver [Lógica de control](#lógica-de-control).
+- Lógica automática: el ESP32 resguarda la ropa si detecta agua (R1), si anochece (R5) o cuando estima que la ropa tendida ya está seca (R6), en modo `automatico` y también sin Internet. La Nube vuelve a exponer la ropa cuando hay luz y no llueve (R2), registra alertas (R3) y, si hay demasiados movimientos, duplica la espera antes de volver a exponer (R4). Ver [Lógica de control](#lógica-de-control).
 
 ## Documento Shadow
 
@@ -24,7 +24,8 @@ Referencia para mantener compatibles el firmware, la Lambda y la Skill. Reemplaz
       "modo": "automatico",
       "minutos_reexponer": 30,
       "led": "encendido",
-      "calibracion_solicitada": { "condicion": "seco", "id": 1731600000000 }
+      "calibracion_solicitada": { "condicion": "seco", "id": 1731600000000 },
+      "carga": { "tipo": "media", "id": 1731590000000 }
     },
     "reported": {
       "posicion": "resguardado",
@@ -38,7 +39,8 @@ Referencia para mantener compatibles el firmware, la Lambda y la Skill. Reemplaz
       "led": "encendido",
       "origen_led": "voz",
       "calibracion": { "umbral_seco": 200, "umbral_agua": 600, "estado": "aplicada" },
-      "calibracion_solicitada": { "condicion": "seco", "id": 1731600000000 }
+      "calibracion_solicitada": { "condicion": "seco", "id": 1731600000000 },
+      "carga": { "tipo": "media", "id": 1731590000000, "estado": "secando", "progreso": 64 }
     }
   }
 }
@@ -53,6 +55,8 @@ Referencia para mantener compatibles el firmware, la Lambda y la Skill. Reemplaz
 | `desired.led` | string | `encendido`, `apagado` | Lambda de Alexa o ESP32 (apagado automático) | Luz para recoger la ropa. No lleva origen: solo la voz da órdenes de luz, y el ESP32 sabe cuándo la apagó él. |
 | `desired.calibracion_solicitada.condicion` | string | `seco`, `mojado` | Lambda | Condición en la que el usuario dice que está el sensor. |
 | `desired.calibracion_solicitada.id` | entero | Hora del pedido en milisegundos | Lambda | Distingue cada pedido y permite saber su antigüedad. |
+| `desired.carga.tipo` | string | `ligera`, `media`, `pesada` | Lambda de Alexa («tendí toallas») | Tipo de tela de la ropa que se acaba de tender. Define el objetivo de secado de R6: 90, 180 o 300 minutos de sol pleno. |
+| `desired.carga.id` | entero | Hora del pedido en milisegundos | Lambda de Alexa | Distingue cada carga: decir «tendí camisas» dos veces seguidas empieza dos cargas. Siempre viaja junto con `tipo`; si un `delta` trae solo uno, el ESP32 pide el documento completo. |
 | `reported.posicion` | string | `expuesto`, `resguardado`; ausente si es desconocida | ESP32 | Posición estimada tras el asentamiento del servo. |
 | `reported.agua_detectada` | booleano | `true`, `false`; ausente si es desconocido | ESP32 | Respuesta a la consulta de Alexa. |
 | `reported.lectura_adc` | entero | 0–4095 | ESP32 | Lectura cruda del sensor. No es un porcentaje de lluvia. |
@@ -67,6 +71,9 @@ Referencia para mantener compatibles el firmware, la Lambda y la Skill. Reemplaz
 | `reported.oscuro` | booleano | `true`, `false`; `null` sin dato | ESP32 | `true` = es de noche. Clasificación del LDR con histéresis (oscuro < 350, claro > 650 en escala 0–1000) y 5 min de confirmación, para que una nube no cuente como noche. La usan R5, R2 y la respuesta de «¿cómo está el tendedero?». Ausente si no hay LDR. |
 | `reported.led` | string | `encendido`, `apagado` | ESP32 | Estado de la luz. Ausente si no hay LED. |
 | `reported.origen_led` | string | `voz`, `edge` | ESP32 | `voz` si la encendió o apagó el usuario; `edge` si se apagó sola a los 10 minutos. |
+| `reported.carga.tipo` / `.id` | string / entero | Copia de la carga atendida | ESP32 | Confirma qué carga se está secando y elimina su `delta`. |
+| `reported.carga.estado` | string | `secando`, `seca` | ESP32 | `seca` cuando la dosis de luz alcanzó el objetivo del tipo. La usan R6, R2 (no vuelve a exponer ropa seca) y «¿ya está seca mi ropa?». Ausente si nunca se tendió una carga. |
+| `reported.carga.progreso` | entero | 0–100 (%) | ESP32 | Dosis de luz acumulada sobre el objetivo. Se guarda en la memoria del ESP32 (sobrevive a reinicios). Es una estimación: no hay sensor de humedad en la ropa. |
 | `reported.luz_simulada` | booleano | `true`; `null` lo borra | ESP32, **solo perfil de ensayo** | La luz viene de los comandos `ldr_oscuro` / `ldr_claro`, no del LDR. No mezclar con datos reales. El firmware de producción no lo envía. |
 | `reported.ts_dispositivo` | entero | Epoch en ms (NTP) | ESP32, **solo perfil de ensayo** | Hora del ESP32 en cada reporte, para medir la latencia de almacenamiento (`tools/medir_almacenamiento.py`). Nadie más lo usa, así que el firmware de producción no lo envía. |
 
@@ -103,7 +110,7 @@ Sin calibración previa, el ESP32 usa las referencias de fábrica de `calibracio
 
 ### Frecuencia de reporte
 
-- **Por evento:** un cambio en `agua_detectada`, `posicion`, `origen`, `modo`, `minutos_reexponer`, `oscuro`, `led`, `origen_led` o en la calibración se reporta de inmediato. `lectura_adc` y `nivel_luz` solo viajan en esos reportes y en el periódico.
+- **Por evento:** un cambio en `agua_detectada`, `posicion`, `origen`, `modo`, `minutos_reexponer`, `oscuro`, `led`, `origen_led` o en la calibración, y una carga nueva o el paso a `seca`, se reportan de inmediato. `lectura_adc`, `nivel_luz` y `carga.progreso` solo viajan en esos reportes y en el periódico.
 - **Periódico de respaldo:** cada 60 s desde la última aceptación (antes eran 5 s).
 - El bloque `calibracion` solo viaja en el primer reporte tras conectar y cuando cambia. El reporte periódico lleva `lectura_adc`, `agua_detectada` y `posicion`.
 
@@ -113,9 +120,25 @@ Sin calibración previa, el ESP32 usa las referencias de fábrica de `calibracio
 |---|---|---|---|
 | R1 | Edge (`LogicaEdge::evaluarR1`) | Modo `automatico` y agua detectada → resguardar | Urgente, datos locales, debe funcionar sin Internet. |
 | R5 | Edge (`LogicaEdge::evaluarR5`) | Modo `automatico` y de noche (LDR oscuro 5 min) → resguardar | Datos locales y debe funcionar sin Internet, igual que R1. De noche la humedad (sereno, rocío) vuelve a mojar la ropa. |
-| R2 | Nube (Lambda supervisor, cada 5 min) | Modo `automatico`, resguardado por el Edge (R1 o R5), sin agua durante `minutos_reexponer` y con luz → `desired = {posicion: expuesto, origen: nube}` | Cruza el histórico de lluvia con la luz actual. Así la ropa guardada de noche sale sola a la mañana si no llueve. Tarda hasta 5 min en actuar. |
+| R6 | Edge (`LogicaEdge::evaluarR6`, `CargaRopa`) | Modo `automatico` y la carga pasa a `seca` → resguardar (una sola vez, al pasar) | Evita que el sol destiña la ropa ya seca. La dosis se mide con el LDR del ESP32 cada segundo y debe seguir contando sin Internet. |
+| R2 | Nube (Lambda supervisor, cada 5 min) | Modo `automatico`, resguardado por el Edge (R1, R5 o R6), sin agua durante `minutos_reexponer`, con luz y **sin carga seca** → `desired = {posicion: expuesto, origen: nube}` | Cruza el histórico de lluvia con la luz actual. Así la ropa guardada de noche sale sola a la mañana si no llueve. Tarda hasta 5 min en actuar. |
 | R3 | Nube (Lambda supervisor) | Sin reporte durante 5 min → alerta `sin_reporte` en el histórico (una por desconexión) | El objeto no puede reportar su propia desconexión. 5 min son 5 reportes periódicos perdidos: una caída breve de MQTT no cuenta (ver abajo). Tarda entre 5 y 10 min en detectarla, por el período del supervisor. |
 | R4 | Nube (Lambda de lógica, regla `tendedero_movimientos`) | Modo `automatico` y más de 6 movimientos en una hora → `desired.minutos_reexponer` × 2 (tope 240) y alerta `exceso_movimientos` en el histórico. El modo no cambia y R1 sigue activa. | Necesita el histórico de movimientos. |
+
+### Dosis de luz y R6
+
+El usuario dice qué tendió («Alexa, tendí toallas») y el ESP32 estima cuánto le falta a la ropa para secarse. No hay un sensor de humedad en la ropa, así que se mide la **dosis de luz**: los minutos que la ropa estuvo afuera, ponderados por la luz del LDR.
+
+- Cada segundo, si el tendedero está `expuesto`, sin agua y no es de noche, la dosis suma a una tasa entre 30 % (sombra) y 100 % (sol pleno) del tiempo, según el nivel del LDR. Sin LDR cuenta al 100 %.
+- Resguardado, con lluvia o de noche, la dosis no avanza.
+- Si empieza a llover con la ropa afuera, la dosis se reduce a la mitad: la ropa se volvió a mojar.
+- Objetivos (sol pleno): ligera 90 min (deportiva, ropa interior, seda), media 180 min (camisas, algodón), pesada 300 min (toallas, jeans, sábanas). Son estimaciones iniciales que se ajustan con ensayos (`config.h`).
+
+**Modo manual.** En manual R6 no mueve el brazo, igual que R1 y R5: el usuario manda. La dosis sigue contando, y «¿ya está seca mi ropa?» responde igual, para que el usuario decida cuándo guardarla.
+
+**Por qué en el Edge.** La luz se lee cada segundo en el ESP32 y la dosis debe seguir contando aunque se corte Internet; en la Nube solo llegaría una muestra por minuto. Además, R6 resguarda: es la misma clase de acción que R1 y R5.
+
+**Relación con R2.** Una vez seca, la ropa queda bajo el techo. R2 no la vuelve a exponer hasta que el usuario tienda otra carga. Sin carga (`reported.carga` ausente), R6 no actúa y R2 funciona como antes.
 
 ### Por qué R3 espera 5 minutos
 
@@ -232,7 +255,21 @@ Patrones de acceso que satisface:
 | Tendederos de un usuario (en cada solicitud y en «qué tendederos tengo») | `Query` por `userId`, con lectura consistente |
 | Vincular o renombrar un tendedero | `PutItem` (`userId`, `thingName`) |
 | Desvincular un tendedero | `DeleteItem` (`userId`, `thingName`) |
+| Límite de intentos (leer, sumar un fallo, borrar al vincular) | `Query` (`userId`, `thingName = #intentos`), `PutItem`, `DeleteItem` |
 | Reportes de un usuario (mockups) | `Query` por `userId` → `thingName` de cada tendedero → `Query` en `tendedero_historico` |
+
+### Límite de intentos de vinculación
+
+El código tiene 6 dígitos (900 000 valores). Sin límite, alguien podría probar códigos al azar por voz hasta dar con uno ajeno. La Lambda cuenta los **códigos bien dichos que no existen**:
+
+- Tras **5 fallos en 60 minutos**, la vinculación queda en pausa **60 minutos** para ese usuario; ni el código correcto se acepta. Alexa avisa cuando quedan 2 intentos o menos y cuántos minutos falta de pausa.
+- Un código mal formado (no son 6 dígitos) no cuenta: es un error de dictado, no un intento.
+- Pasada la ventana de 60 minutos sin llegar al límite, la cuenta empieza de nuevo. Vincular bien borra el registro.
+- Los valores son variables de entorno opcionales: `MAX_INTENTOS_VINCULACION` (5), `MINUTOS_VENTANA_INTENTOS` (60) y `MINUTOS_BLOQUEO_VINCULACION` (60).
+
+El registro se guarda en la misma tabla, como un ítem más del usuario con `thingName = "#intentos"` y los campos `fallos`, `desde` y `bloqueadoHasta` (epoch en segundos). Un nombre de Thing no puede contener `#`, así que no choca con un tendedero real, y la Lambda lo excluye de la lista de tendederos. Así no hace falta otra tabla ni otro permiso de IAM.
+
+Con 5 intentos por hora, recorrer los 900 000 códigos a ciegas lleva más de 20 años por cuenta. No impide del todo el abuso (se pueden usar varias cuentas), pero lo vuelve impracticable; la prueba de posesión sigue como mejora futura.
 
 ### A qué tendedero va cada orden
 
@@ -278,7 +315,7 @@ Se parte de las decisiones del usuario, no de la forma de los mensajes:
 
 | Reporte | Pregunta del usuario | Datos que usa |
 |---|---|---|
-| A. Secado de la semana | ¿Cuántas horas estuvo afuera la ropa y cuánta luz recibió? | Eventos de posición y de luz |
+| A. Secado | ¿Ya está seca la ropa que tendí, a qué hora estará? ¿Cuántas horas estuvo afuera y cuánta luz recibió? | `reported.carga` del Shadow, eventos de carga, de posición y de luz |
 | B. Mejor momento para tender | ¿A qué horas suele llover y cuándo hay más luz? | Eventos de agua y lecturas de `nivel_luz` |
 | C. Protección | ¿Cuántas veces la protegió de la lluvia y de la noche? ¿Quién movió el tendedero? | Eventos de posición con `origen`, `agua_detectada` y `oscuro` |
 | D. Estado del equipo | ¿Estuvo conectado? ¿Cuánto se movió el brazo? | Alertas de R3 y R4, eventos de posición, `lectura_adc` |
@@ -294,6 +331,7 @@ Las duraciones (horas afuera, de lluvia, de luz) no se guardan: se calculan rest
 | Evento de agua | `evento#<fecha>#agua` | `agua_detectada` | 365 días | Inicio y fin de cada lluvia. |
 | Evento de luz | `evento#<fecha>#luz` | `oscuro` | 365 días | Anochecer y amanecer: horas de luz por día. |
 | Evento de modo | `evento#<fecha>#modo` | `modo` | 365 días | Cuándo se apagó la protección automática. |
+| Evento de carga | `evento#<fecha>#carga` | `tipo_carga`, `estado_carga`, `progreso`, `posicion` | 365 días | Cuándo se tendió cada carga y cuándo se secó: el tiempo de secado por tipo en el reporte A. El progreso que cambia minuto a minuto no es un evento. |
 | Evento del LED | `evento#<fecha>#led` | `led`, `origen_led` | 365 días | Lo pide RF12 (cambio de un actuador con su origen). Aporta poco al análisis. |
 | Alerta | `alerta#<fecha>#sin_reporte` o `#exceso_movimientos` | Detalle de la alerta | 365 días | Disponibilidad (R3) y espera demasiado corta (R4). |
 
@@ -327,7 +365,7 @@ Datos sin conexión: el ESP32 no acumula lecturas mientras está desconectado, a
 | `ConsultarAguaIntent` | `nombre` (opcional) | Responder con `reported.agua_detectada`. |
 | `ExponerTendederoIntent` | `nombre` (opcional) | Escribir `desired = {posicion: expuesto, origen: voz}`, salvo en automático con agua (ver convivencia). |
 | `ResguardarTendederoIntent` | `nombre` (opcional) | Escribir `desired = {posicion: resguardado, origen: voz}`. |
-| `ConsultarPosicionIntent` | `nombre` (opcional) | Decir la posición y **el motivo** (lluvia, noche, orden de voz o modo manual) y cuándo volverá a salir, con `posicion`, `agua_detectada`, `oscuro`, `origen`, `modo` y `minutos_reexponer`. Indica si hay una orden pendiente. |
+| `ConsultarPosicionIntent` | `nombre` (opcional) | Decir la posición y **el motivo** (lluvia, noche, ropa seca, orden de voz o modo manual) y cuándo volverá a salir, con `posicion`, `agua_detectada`, `oscuro`, `origen`, `modo` y `minutos_reexponer`. Indica si hay una orden pendiente. |
 | `CalibrarSensorIntent` | `condicion` (`CondicionSensor`: `seco` / `mojado`) | Escribir `desired.calibracion_solicitada`. |
 | `ConsultarCalibracionIntent` | — | Informar si el último pedido está pendiente, aplicado, rechazado o caducado. |
 | `CambiarModoIntent` | `modo` (`ModoOperacion`: `manual` / `automatico`) | Escribir `desired.modo`. |
@@ -335,6 +373,8 @@ Datos sin conexión: el ESP32 no acumula lecturas mientras está desconectado, a
 | `ConfigurarEsperaIntent` | `minutos` (`AMAZON.NUMBER`) | Validar 15–240 y escribir `desired.minutos_reexponer`. |
 | `EncenderLuzIntent` / `ApagarLuzIntent` | `nombre` (opcional) | Escribir `desired.led` con `origen_led: voz`. Al encender, avisa que se apaga sola a los 10 minutos. |
 | `ConsultarLuzIntent` | `nombre` (opcional) | Leer `reported.led`. |
+| `TenderRopaIntent` | `tipo` (`TipoRopa`: `ligera` / `media` / `pesada`, con sinónimos como toallas o camisas), `nombre` (opcional) | Escribir `desired.carga = {tipo, id}`. Sin tipo, pregunta qué se tendió. Dice cuánto sol necesita y si se guardará sola (automático) o no (manual). |
+| `ConsultarSecadoIntent` | `nombre` (opcional) | «¿Ya está seca mi ropa?»: con `reported.carga` dice el progreso y el tiempo que falta con buena luz, o que es probable que ya esté seca, y si no avanza porque está resguardada, llueve o es de noche. Aclara que es una estimación. |
 
 Todos los intents que actúan sobre un tendedero tienen el slot `nombre` (opcional), aunque la tabla no lo repita en cada fila. Así se puede nombrar el tendedero en la frase y la Lambda puede preguntarlo con `Dialog.ElicitSlot`, que solo funciona sobre un slot que el intent tiene en el modelo.
 
@@ -343,7 +383,7 @@ Todos los intents que actúan sobre un tendedero tienen el slot `nombre` (opcion
 ## Seguridad y coherencia
 
 - La política IoT usa `${iot:Connection.Thing.ThingName}`: una sola política sirve para todos los tendederos, y cada certificado solo accede al Shadow de su propio Thing.
-- El código de la etiqueta no prueba la posesión física del objeto. Quien lo conozca puede vincularlo. Un botón de emparejamiento en el dispositivo queda como mejora futura.
+- El código de la etiqueta no prueba la posesión física del objeto. Quien lo conozca puede vincularlo. Para que no se pueda adivinar probando códigos, la vinculación se pausa tras 5 códigos inexistentes en una hora (ver [Límite de intentos](#límite-de-intentos-de-vinculación)). Un botón de emparejamiento en el dispositivo queda como mejora futura.
 - `userId` identifica una cuenta con la Skill habilitada. Puede cambiar si el usuario deshabilita y vuelve a habilitar la Skill.
 - La Lambda solo lee y escribe ítems con el `userId` de la solicitud: un usuario no puede ver, elegir ni desvincular los tendederos de otro.
 - Escribir `desired` no prueba movimiento físico. Alexa dice «He solicitado...» y la posición reportada es una estimación por tiempo.

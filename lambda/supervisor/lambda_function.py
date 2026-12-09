@@ -11,8 +11,9 @@ R2: en modo automatico, si el Edge resguardo la ropa (R1 por lluvia o R5 por
     de agua y hay luz, la vuelve a exponer escribiendo
     desired = {posicion: expuesto, origen: nube}. Asi, la ropa que se guardo de
     noche sale sola a la manana siguiente si no llueve. No toca un resguardo
-    pedido por voz. Va en la Nube porque cruza el historico de lluvia con el
-    estado actual de la luz.
+    pedido por voz ni una carga de ropa que ya esta seca (R6 la guardo para
+    que el sol no la destina). Va en la Nube porque cruza el historico de
+    lluvia con el estado actual de la luz.
 
 Permisos: dynamodb:Scan sobre la tabla de dispositivos; dynamodb:Query y
 dynamodb:PutItem sobre la de historico; iot:GetThingShadow e
@@ -116,6 +117,8 @@ def revisar_r2(thing, reported, ahora):
         return False
     if reported.get("oscuro") is True:
         return False  # De noche no se expone: R5 la volveria a resguardar.
+    if (reported.get("carga") or {}).get("estado") == "seca":
+        return False  # R6: la ropa ya esta seca; sacarla otra vez solo la destine.
     espera = int(reported.get("minutos_reexponer") or 30)
     eventos_agua = [e for e in ultimos(thing, "evento#", EVENTOS_A_REVISAR) if e.get("cambio") == "agua"]
     if eventos_agua:

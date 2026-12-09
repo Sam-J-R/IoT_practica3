@@ -460,6 +460,87 @@
           ]
         },
         {
+          "name": "TenderRopaIntent",
+          "slots": [
+            {
+              "name": "tipo",
+              "type": "TipoRopa",
+              "samples": [
+                "{tipo}",
+                "tendí {tipo}",
+                "son {tipo}",
+                "colgué {tipo}",
+                "ropa {tipo}"
+              ]
+            },
+            {
+              "name": "nombre",
+              "type": "NombreTendedero",
+              "samples": [
+                "{nombre}",
+                "el {nombre}",
+                "la {nombre}",
+                "el del {nombre}",
+                "el de la {nombre}",
+                "en el {nombre}",
+                "en la {nombre}",
+                "del {nombre}",
+                "de la {nombre}"
+              ]
+            }
+          ],
+          "samples": [
+            "tendí {tipo}",
+            "tendí la ropa",
+            "tendí ropa",
+            "acabo de tender {tipo}",
+            "acabo de tender la ropa",
+            "colgué {tipo}",
+            "puse a secar {tipo}",
+            "tendí {tipo} en el {nombre}",
+            "tendí {tipo} en la {nombre}",
+            "tendí {tipo} en el tendedero del {nombre}",
+            "tendí {tipo} en el tendedero de la {nombre}",
+            "empieza a contar el secado de {tipo}"
+          ]
+        },
+        {
+          "name": "ConsultarSecadoIntent",
+          "slots": [
+            {
+              "name": "nombre",
+              "type": "NombreTendedero",
+              "samples": [
+                "{nombre}",
+                "el {nombre}",
+                "la {nombre}",
+                "el del {nombre}",
+                "el de la {nombre}",
+                "en el {nombre}",
+                "en la {nombre}",
+                "del {nombre}",
+                "de la {nombre}"
+              ]
+            }
+          ],
+          "samples": [
+            "ya está seca mi ropa",
+            "ya está seca la ropa",
+            "está seca la ropa",
+            "ya se secó la ropa",
+            "se secó mi ropa",
+            "cuánto le falta a la ropa",
+            "cuánto le falta a mi ropa para secarse",
+            "cuánto falta para que se seque la ropa",
+            "cómo va el secado",
+            "cómo va el secado de la ropa",
+            "ya está seca la ropa del {nombre}",
+            "ya está seca la ropa de la {nombre}",
+            "cómo va el secado en el {nombre}",
+            "cómo va el secado en la {nombre}"
+          ]
+        },
+        {
           "name": "AMAZON.CancelIntent",
           "samples": []
         },
@@ -635,6 +716,65 @@
               "id": "principal",
               "name": {
                 "value": "principal"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TipoRopa",
+          "values": [
+            {
+              "id": "ligera",
+              "name": {
+                "value": "ropa ligera",
+                "synonyms": [
+                  "ligera",
+                  "camisetas",
+                  "poleras",
+                  "ropa deportiva",
+                  "ropa interior",
+                  "blusas",
+                  "sintéticos",
+                  "ropa sintética",
+                  "ropa de bebé",
+                  "calcetines"
+                ]
+              }
+            },
+            {
+              "id": "media",
+              "name": {
+                "value": "ropa de algodón",
+                "synonyms": [
+                  "media",
+                  "algodón",
+                  "camisas",
+                  "sábanas",
+                  "pantalones",
+                  "ropa normal",
+                  "ropa",
+                  "la ropa",
+                  "fundas",
+                  "vestidos"
+                ]
+              }
+            },
+            {
+              "id": "pesada",
+              "name": {
+                "value": "ropa pesada",
+                "synonyms": [
+                  "pesada",
+                  "toallas",
+                  "jeans",
+                  "frazadas",
+                  "cobijas",
+                  "chompas",
+                  "sudaderas",
+                  "buzos",
+                  "ropa gruesa",
+                  "edredones"
+                ]
               }
             }
           ]

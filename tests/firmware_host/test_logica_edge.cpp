@@ -1,6 +1,7 @@
-// Pruebas de la logica del Edge (R1, R5, convivencia con la voz) y de la
-// persistencia del modo. Las corre tests/test_firmware_host.py.
+// Pruebas de la logica del Edge (R1, R5, R6, convivencia con la voz), de la
+// persistencia del modo y del secado estimado (CargaRopa). Las corre tests/test_firmware_host.py.
 #include <cstdio>
+#include "CargaRopa.h"
 #include "ConfiguracionOperacion.h"
 #include "LogicaEdge.h"
 #include "LuzLed.h"
@@ -71,6 +72,56 @@ static void r5() {
   CHECK(L::evaluarR5(Modo::Automatico, -1, Posicion::Expuesto) == Posicion::Desconocida, "R5: sin LDR no actua");
 }
 
+static void r6() {
+  using L = LogicaEdge;
+  CHECK(L::evaluarR6(Modo::Automatico, true, Posicion::Expuesto) == Posicion::Resguardado,
+        "R6: automatico y recien seca -> resguardar");
+  CHECK(L::evaluarR6(Modo::Manual, true, Posicion::Expuesto) == Posicion::Desconocida,
+        "R6: en manual no mueve el brazo");
+  CHECK(L::evaluarR6(Modo::Automatico, false, Posicion::Expuesto) == Posicion::Desconocida,
+        "R6: sin secarse no actua");
+  CHECK(L::evaluarR6(Modo::Automatico, true, Posicion::Resguardado) == Posicion::Desconocida,
+        "R6: ya resguardada no repite la orden");
+}
+
+static void secado() {
+  constexpr unsigned long MIN = 60000;
+  __nvs.clear();
+  CargaRopa c; c.iniciar();
+  CHECK(c.estado() == EstadoCarga::SinCarga && c.progreso() == 0, "sin carga declarada: sin_carga, 0 %");
+  CHECK(!c.acumular(10 * MIN, true, 0, 0, 1000), "sin carga no acumula ni avisa");
+  CHECK(c.empezar(TipoCarga::Media, 111) && c.estado() == EstadoCarga::Secando, "una carga nueva empieza secando");
+  CHECK(!c.empezar(TipoCarga::Pesada, 111) && c.tipo() == TipoCarga::Media, "el mismo id no reinicia la carga");
+  c.acumular(90 * MIN, true, 0, 0, 1000);
+  CHECK(c.progreso() == 50, "media: 90 min de sol pleno = 50 %");
+  c.acumular(60 * MIN, false, 0, 0, 1000);
+  CHECK(c.progreso() == 50, "bajo el techo no avanza");
+  c.acumular(60 * MIN, true, 0, 1, 1000);
+  CHECK(c.progreso() == 50, "de noche no avanza");
+  c.acumular(10 * MIN, true, 0, 0, 0);
+  CHECK(c.progreso() == 51, "a la sombra avanza al 30 %: 10 min valen 3");
+  CHECK(CargaRopa::tasaPermil(-1) == 1000 && CargaRopa::tasaPermil(500) == 650,
+        "sin LDR cuenta solo el tiempo; luz media pondera entre sombra y sol");
+  CargaRopa r; r.iniciar(); // reinicio
+  CHECK(r.tipo() == TipoCarga::Media && r.id() == 111 && r.progreso() == 51,
+        "tras reiniciar conserva tipo, id y progreso");
+  r.acumular(500, true, 1, 0, 1000);
+  CHECK(r.progreso() == 25, "lluvia con la ropa afuera: la dosis baja a la mitad");
+  r.acumular(500, true, 1, 0, 1000);
+  CHECK(r.progreso() == 25, "la misma lluvia no la vuelve a reducir");
+  r.acumular(500, true, 0, 0, 1000);
+  bool seca = false;
+  for (int i = 0; i < 200 && !seca; ++i) seca = r.acumular(MIN, true, 0, 0, 1000);
+  CHECK(seca && r.estado() == EstadoCarga::Seca && r.progreso() == 100, "al llegar al objetivo avisa una vez: seca");
+  CHECK(!r.acumular(MIN, true, 0, 0, 1000), "ya seca no vuelve a avisar (R6 actua una vez)");
+  CargaRopa s; s.iniciar();
+  CHECK(s.estado() == EstadoCarga::Seca && s.progreso() == 100, "tras reiniciar sigue seca");
+  CHECK(s.empezar(TipoCarga::Ligera, 222) && s.progreso() == 0, "una carga nueva reinicia la dosis");
+  CHECK(CargaRopa::minutosObjetivo(TipoCarga::Ligera) < CargaRopa::minutosObjetivo(TipoCarga::Media) &&
+        CargaRopa::minutosObjetivo(TipoCarga::Media) < CargaRopa::minutosObjetivo(TipoCarga::Pesada),
+        "la tela pesada necesita mas secado que la ligera");
+}
+
 static void sensor_luz() {
   SensorLuz sin(-1, -1);
   CHECK(!sin.instalado() && sin.actualizar(100, 0) == -1, "LDR sin referencias: no instalado, sin dato");
@@ -109,6 +160,8 @@ static void led() {
 
 int main() {
   r5();
+  r6();
+  secado();
   sensor_luz();
   led();
   r1();

@@ -113,6 +113,15 @@
     white-space: nowrap; z-index: 10;
   }
   .ficticio { font-size: 12px; color: var(--text-muted); margin-top: 14px; }
+  .secado { background: var(--surface-2); border-radius: 14px; padding: 12px 14px; }
+  .secado .fila { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .secado .carga { font-size: 13px; color: var(--text-secondary); }
+  .secado .porcentaje { font-size: 28px; font-weight: 650; line-height: 1.1; }
+  .progreso { height: 12px; border-radius: 999px; background: var(--grid); margin: 8px 0 8px; overflow: hidden; }
+  .progreso span { display: block; height: 100%; border-radius: 999px; background: var(--series-2); }
+  .secado .estimado { font-size: 13.5px; }
+  .secado .estimado strong { font-weight: 650; }
+  .secado .nota { font-size: 12.5px; color: var(--text-secondary); margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -126,12 +135,21 @@
   <!-- ============================ A. Secado ============================ -->
   <section class="telefono" id="a">
     <span class="chip">Tendedero patio</span>
-    <h2>Secado de la semana</h2>
-    <div class="periodo">Hoy, sábado 21 de noviembre · últimos 7 días</div>
+    <h2>Secado</h2>
+    <div class="periodo">Hoy, sábado 21 de noviembre, 13:30 · últimos 7 días</div>
 
+    <div class="secado" id="secadoHoy">
+      <div class="fila"><span class="carga">Camisas · algodón · tendidas a las 08:30</span><span class="porcentaje">69 %</span></div>
+      <div class="progreso" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="69"><span style="width:69%"></span></div>
+      <div class="estimado">Estará seca cerca de las <strong>14:30</strong> si la luz se mantiene (falta 1 h).</div>
+      <div class="nota">Afuera, secando. La lluvia de las 11:09 la volvió a mojar y el progreso bajó a la mitad. Se guardará sola bajo el techo al secarse, para que el sol no la destiña.</div>
+    </div>
+    <div class="fuente">Progreso: <code>reported.carga.progreso</code> del Shadow (lo estima el ESP32 con la luz que recibe la ropa afuera, R6). Hora estimada: lo que falta de los 180 min de sol pleno de la ropa de algodón, dividido por la tasa de la luz actual (<code>nivel_luz</code>). «Tendida a las» es el evento <code>cambio = carga</code> con <code>estado_carga = secando</code>.</div>
+
+    <h3>Hoy afuera</h3>
     <div class="tiles">
-      <div class="tile"><div class="valor">5 h 40 min</div><div class="etiqueta">afuera hoy</div></div>
-      <div class="tile"><div class="valor">11 h 50 min</div><div class="etiqueta">de luz hoy</div></div>
+      <div class="tile"><div class="valor">3 h 50 min</div><div class="etiqueta">afuera hoy</div></div>
+      <div class="tile"><div class="valor">7 h 30 min</div><div class="etiqueta">de luz hoy</div></div>
     </div>
     <div class="fuente">Suma de los intervalos entre eventos de posición (<code>expuesto</code> → <code>resguardado</code>) y entre eventos de luz (amanecer → anochecer). <code>Query sk BETWEEN evento#hoy 00:00 AND evento#hoy 23:59</code></div>
 
@@ -145,7 +163,13 @@
     <svg id="barrasSemana" viewBox="0 0 360 170" role="img" aria-label="Horas afuera y de luz por día"></svg>
     <div class="fuente">Lo mismo, agrupado por día. <code>Query sk BETWEEN evento#hace 7 días AND evento#hoy</code> (eventos con TTL de 365 días).</div>
 
-    <div class="aviso"><strong>¿Ya está seca?</strong>Hoy la ropa lleva 5 h 40 min afuera con buena luz: más que el promedio de la semana (4 h 20 min).</div>
+    <h3>Cargas de la semana</h3>
+    <ul class="lista">
+      <li><span class="fecha">vie 20</span><span>Camisas (algodón): secas en 3 h 20 min. Se guardaron solas a las 12:40.</span></li>
+      <li><span class="fecha">mié 18</span><span>Ropa deportiva (ligera): secas en 1 h 50 min.</span></li>
+      <li><span class="fecha">lun 16</span><span>Sábanas (algodón): la lluvia de las 11:10 atrasó el secado; secas en 5 h 05 min.</span></li>
+    </ul>
+    <div class="fuente">Pares de eventos <code>cambio = carga</code>: de <code>estado_carga = secando</code> (se tendió) a <code>seca</code>, con <code>tipo_carga</code>. Si el siguiente evento de posición es <code>resguardado</code> con <code>origen = edge</code>, la guardó R6.</div>
     <div class="ficticio">Datos de ejemplo.</div>
   </section>
 
@@ -236,15 +260,14 @@ const SEMANA = [
   { dia: "dom 15", afuera: 3.2, luz: 11.6 }, { dia: "lun 16", afuera: 6.1, luz: 12.0 },
   { dia: "mar 17", afuera: 2.0, luz: 9.4 }, { dia: "mié 18", afuera: 4.5, luz: 11.2 },
   { dia: "jue 19", afuera: 1.5, luz: 8.8 }, { dia: "vie 20", afuera: 7.4, luz: 12.1 },
-  { dia: "sáb 21", afuera: 5.7, luz: 11.8 },
+  { dia: "sáb 21", afuera: 3.8, luz: 7.5 }, // hoy, hasta las 13:30
 ];
-// Tramos de hoy (horas decimales): tipo afuera | resguardada; lluvia aparte.
+// Tramos de hoy hasta ahora (13:30), en horas decimales: tipo afuera | resguardada; lluvia aparte.
 const HOY = [
   { desde: 6, hasta: 8.5, tipo: "resguardada", motivo: "noche" },
   { desde: 8.5, hasta: 11.2, tipo: "afuera", motivo: "salió sola al haber luz" },
   { desde: 11.2, hasta: 12.4, tipo: "resguardada", motivo: "lluvia" },
-  { desde: 12.4, hasta: 15.4, tipo: "afuera", motivo: "salió sola tras 30 min sin agua" },
-  { desde: 15.4, hasta: 20, tipo: "resguardada", motivo: "la pediste por voz" },
+  { desde: 12.4, hasta: 13.5, tipo: "afuera", motivo: "salió sola tras 30 min sin agua; secando" },
 ];
 const LLUVIA_HOY = [{ desde: 11.15, hasta: 11.9 }];
 const HORAS = Array.from({ length: 15 }, (_, i) => i + 6); // 06..20

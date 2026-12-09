@@ -24,6 +24,8 @@ Hacerlo **después** de que la Lambda nueva esté desplegada ([GUIA_AWS.md](GUIA
 | `CalibrarSensorIntent` | **Nuevo.** Slot `condicion` del tipo propio `CondicionSensor` (`seco` / `mojado`, con sinónimos). |
 | `ConsultarCalibracionIntent` | **Nuevo.** |
 | `DesvincularThingIntent`, `ConsultarAguaIntent` | Solo cambian algunas frases ("objeto" pasa a "tendedero"). |
+| `TenderRopaIntent` | **Nuevo (después de la entrega).** «Tendí toallas»: slot `tipo` del tipo propio `TipoRopa` (`ligera`, `media`, `pesada`, con sinónimos de prendas y telas) y `nombre`. Empieza el conteo de secado (R6). |
+| `ConsultarSecadoIntent` | **Nuevo (después de la entrega).** «¿Ya está seca mi ropa?». |
 
 ### Varios tendederos por usuario
 
@@ -75,6 +77,11 @@ Usar **Test → Development**, en español (MX). Los códigos son los de ejemplo
 | 15a | la terraza | «He desvinculado el tendedero terraza. Tu tendedero se llama patio». |
 | 15b | desvincula mi tendedero | Con uno solo: «He eliminado la vinculación de tu tendedero». |
 | 16 | ayuda | Lista de operaciones. |
+| 17 | ya está seca mi ropa *(sin carga)* | «No sé qué ropa tendiste…» y cómo decirlo. |
+| 18 | tendí toallas en el patio | «…ropa pesada… necesita unas 5 horas de sol…» y si se guardará sola (automático) o no (manual). |
+| 19 | tendí ropa *(sin tipo)* | Alexa pregunta qué se tendió. Responder «camisas»: ropa media, unas 3 horas. |
+| 20 | ya está seca mi ropa | Antes de que el ESP32 confirme: «Todavía no recibo la carga…». Después: el porcentaje y cuánto falta con buena luz, o que es probable que ya esté seca. |
+| 21 | vincula mi tendedero con el código 999999 *(5 veces)* | Del tercer intento en adelante avisa cuántos quedan; al quinto, la vinculación queda en pausa una hora. Usar un usuario de prueba: la pausa también bloquea el código correcto. |
 
 Notas para la prueba:
 
@@ -82,6 +89,7 @@ Notas para la prueba:
 - Las frases 11 a 14 necesitan el tendedero físico vinculado (frase 10), encendido y conectado. Con el Thing de prueba, la calibración queda siempre «pendiente», porque no hay un ESP32 que la atienda.
 - Para la frase 11 el sensor debe estar seco; para la 12, mojado. Si se pide «seco» con el sensor mojado, la calibración se rechaza y se conservan los valores anteriores.
 - Cerrar la conversación no elimina el vínculo.
+- Las frases 18 a 20 con el Thing de prueba quedan en «Todavía no recibo la carga», porque no hay un ESP32 que la confirme. Para ver el progreso sin esperar horas, en el perfil `tendedero_ensayo` se puede tender por el monitor serie (`tender_ligera`, `tender_media`, `tender_pesada`) y editar `reported.carga` a mano en el Shadow de `tendedero-prueba2`.
 
 ## 4. Límites conocidos
 

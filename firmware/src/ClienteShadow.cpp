@@ -38,6 +38,17 @@ const char* nombre(Modo m) {
   return m == Modo::Manual ? "manual" : (m == Modo::Automatico ? "automatico" : "ninguno");
 }
 
+const char* nombre(TipoCarga c) {
+  if (c == TipoCarga::Ligera) return "ligera";
+  if (c == TipoCarga::Media) return "media";
+  return c == TipoCarga::Pesada ? "pesada" : "ninguna";
+}
+
+const char* nombre(EstadoCarga e) {
+  if (e == EstadoCarga::Secando) return "secando";
+  return e == EstadoCarga::Seca ? "seca" : "sin_carga";
+}
+
 const char* nombre(Origen o) {
   if (o == Origen::Voz) return "voz";
   if (o == Origen::Edge) return "edge";
@@ -115,6 +126,24 @@ bool pedidoDe(const cJSON* estado, Condicion& condicion, uint64_t& id) {
   if (strcmp(texto, "seco") == 0) condicion = Condicion::Seco;
   if (strcmp(texto, "mojado") == 0) condicion = Condicion::Mojado;
   if (condicion != Condicion::Ninguna) id = static_cast<uint64_t>(numero->valuedouble);
+  return false;
+}
+
+// Lee carga {tipo, id} con la misma regla que pedidoDe: devuelve true si hay
+// un id valido sin "tipo" (en un delta: el tipo no cambio y AWS lo omitio).
+bool cargaDe(const cJSON* estado, TipoCarga& tipo, uint64_t& id) {
+  const cJSON* carga = cJSON_GetObjectItemCaseSensitive(estado, "carga");
+  const char* texto = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(carga, "tipo"));
+  const cJSON* numero = cJSON_GetObjectItemCaseSensitive(carga, "id");
+  tipo = TipoCarga::Ninguna;
+  id = 0;
+  const bool idValido = cJSON_IsNumber(numero) && numero->valuedouble >= 1;
+  if (!texto) return idValido;
+  if (!idValido) return false;
+  if (strcmp(texto, "ligera") == 0) tipo = TipoCarga::Ligera;
+  if (strcmp(texto, "media") == 0) tipo = TipoCarga::Media;
+  if (strcmp(texto, "pesada") == 0) tipo = TipoCarga::Pesada;
+  if (tipo != TipoCarga::Ninguna) id = static_cast<uint64_t>(numero->valuedouble);
   return false;
 }
 }
@@ -206,7 +235,9 @@ void ClienteShadow::decodificar(const esp_mqtt_event_t& mensaje) {
     const bool esDelta = temaIgual(mensaje, delta_);
     const cJSON* deseado = esDelta ? estado : cJSON_GetObjectItemCaseSensitive(estado, "desired");
     Evento evento{esDelta ? Tipo::Delta : Tipo::Get, posicionDe(deseado), v};
-    evento.pedidoIncompleto = pedidoDe(deseado, evento.condicion, evento.idCalibracion) && esDelta;
+    const bool calibracionIncompleta = pedidoDe(deseado, evento.condicion, evento.idCalibracion);
+    const bool cargaIncompleta = cargaDe(deseado, evento.tipoCarga, evento.idCarga);
+    evento.pedidoIncompleto = (calibracionIncompleta || cargaIncompleta) && esDelta;
     evento.modo = modoDe(deseado);
     evento.minutos = minutosDe(deseado);
     evento.origen = origenDe(deseado);
@@ -294,6 +325,20 @@ void ClienteShadow::aplicar(const Evento& evento, unsigned long ahora, ServoTend
     condicionPedida_ = evento.condicion;
     idPedido_ = evento.idCalibracion;
   }
+  // La carga la registra el programa principal (CargaRopa, en la NVS).
+  if (evento.tipoCarga != TipoCarga::Ninguna && evento.idCarga != 0) {
+    hayCarga_ = true;
+    tipoCargaPedida_ = evento.tipoCarga;
+    idCargaPedida_ = evento.idCarga;
+  }
+}
+
+bool ClienteShadow::tomarCarga(TipoCarga& tipo, uint64_t& id) {
+  if (!hayCarga_) return false;
+  hayCarga_ = false;
+  tipo = tipoCargaPedida_;
+  id = idCargaPedida_;
+  return true;
 }
 
 bool ClienteShadow::tomarOrden(Posicion& posicion, Origen& origen) {
@@ -405,7 +450,7 @@ void ClienteShadow::procesar(const Evento& evento, unsigned long ahora, ServoTen
         // Repetir la misma condicion de calibracion genera un delta solo con
         // el id nuevo. Se relee el desired completo; la posicion pendiente, si
         // la hay, tambien llega en ese GET.
-        Serial.println("[SHADOW] Pedido de calibracion sin condicion en el delta. Solicitando Shadow");
+        Serial.println("[SHADOW] Pedido sin condicion o carga sin tipo en el delta. Solicitando Shadow");
         sincronizado_ = false;
         deltaPendiente_ = {Tipo::Delta};
         versionMinimaGet_ = evento.version;
@@ -451,6 +496,8 @@ void ClienteShadow::procesar(const Evento& evento, unsigned long ahora, ServoTen
         oscuroAceptado_ = oscuroEnviado_;
         ledAceptado_ = ledEnviado_;
         origenLedAceptado_ = origenLedEnviado_;
+        estadoCargaAceptado_ = estadoCargaEnviado_;
+        idCargaAceptado_ = idCargaEnviado_;
         calibracionAceptada_ = calibracionEnviada_;
         ultimoAceptado_ = ahora;
         primerReporte_ = false;
@@ -497,6 +544,7 @@ void ClienteShadow::reportar(unsigned long ahora, const Telemetria& telemetria,
       telemetria.minutosReexponer == minutosAceptados_ && telemetria.origen == origenAceptado_ &&
       telemetria.oscuro == oscuroAceptado_ && telemetria.led == ledAceptado_ &&
       telemetria.origenLed == origenLedAceptado_ &&
+      telemetria.estadoCarga == estadoCargaAceptado_ && telemetria.idCarga == idCargaAceptado_ &&
       ahora - ultimoAceptado_ < INTERVALO_REPORTE_MS) return;
 
   const char* valorAgua = telemetria.agua < 0 ? "null" : (telemetria.agua ? "true" : "false");
@@ -563,12 +611,23 @@ void ClienteShadow::reportar(unsigned long ahora, const Telemetria& telemetria,
   }
 #endif
 
+  // Carga de ropa (R6): tipo e id repiten desired.carga (cierran su delta);
+  // estado y progreso son el secado estimado. Viaja en cada reporte mientras
+  // haya una carga, asi el progreso se actualiza con el respaldo de 60 s.
+  char carga[128] = "";
+  if (telemetria.tipoCarga != TipoCarga::Ninguna) {
+    snprintf(carga, sizeof(carga),
+             ",\"carga\":{\"tipo\":\"%s\",\"id\":%.0f,\"estado\":\"%s\",\"progreso\":%d}",
+             nombre(telemetria.tipoCarga), static_cast<double>(telemetria.idCarga),
+             nombre(telemetria.estadoCarga), telemetria.progresoCarga);
+  }
+
   const uint32_t reporte = ++secuencia_;
-  char payload[800];
+  char payload[928];
   snprintf(payload, sizeof(payload),
            "{\"state\":{\"reported\":{\"lectura_adc\":%d,\"agua_detectada\":%s,"
-           "\"posicion\":%s%s%s}},\"clientToken\":\"%lu-%lu\"}",
-           telemetria.lecturaAdc, valorAgua, valorPosicion, operacion, bloque,
+           "\"posicion\":%s%s%s%s}},\"clientToken\":\"%lu-%lu\"}",
+           telemetria.lecturaAdc, valorAgua, valorPosicion, operacion, carga, bloque,
            static_cast<unsigned long>(sesion_), static_cast<unsigned long>(reporte));
   ultimoEnvio_ = ahora;
   reportePendiente_ = reporte;
@@ -580,6 +639,8 @@ void ClienteShadow::reportar(unsigned long ahora, const Telemetria& telemetria,
   oscuroEnviado_ = telemetria.oscuro;
   ledEnviado_ = telemetria.led;
   origenLedEnviado_ = telemetria.origenLed;
+  estadoCargaEnviado_ = telemetria.estadoCarga;
+  idCargaEnviado_ = telemetria.idCarga;
   calibracionEnviada_ = calibracionNueva ? calibracion.revision : calibracionAceptada_;
   if (esp_mqtt_client_enqueue(cliente_, update_.c_str(), payload, 0, 0, 0, true) < 0) {
     Serial.println("[SHADOW] Error al enviar reported. Se reintentara.");
@@ -631,6 +692,16 @@ bool ClienteShadow::solicitarModo(Modo modo) {
   char payload[64];
   snprintf(payload, sizeof(payload), "{\"state\":{\"desired\":{\"modo\":\"%s\"}}}",
            nombre(modo));
+  return esp_mqtt_client_enqueue(cliente_, update_.c_str(), payload, 0, 1, 0, true) >= 0;
+}
+
+bool ClienteShadow::solicitarCarga(TipoCarga tipo) {
+  // Igual que Lambda: el id es la hora actual en milisegundos (reloj NTP).
+  if (!cliente_ || !conectado_ || tipo == TipoCarga::Ninguna) return false;
+  char payload[112];
+  snprintf(payload, sizeof(payload),
+           "{\"state\":{\"desired\":{\"carga\":{\"tipo\":\"%s\",\"id\":%.0f}}}}",
+           nombre(tipo), static_cast<double>(time(nullptr)) * 1000.0);
   return esp_mqtt_client_enqueue(cliente_, update_.c_str(), payload, 0, 1, 0, true) >= 0;
 }
 

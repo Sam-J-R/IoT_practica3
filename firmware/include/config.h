@@ -49,3 +49,13 @@ constexpr unsigned long LED_APAGADO_AUTOMATICO_MS = 600000;
 constexpr unsigned long RECONEXION_WIFI_MS = 20000;
 // Diferencia minima entre las referencias de claro y oscuro para aceptarlas.
 constexpr int SEPARACION_MINIMA_LUZ = 200;
+
+// Secado estimado (regla R6, CargaRopa.h). Minutos de sol pleno que necesita
+// cada tipo de tela. Son estimaciones iniciales: ajustarlas con pruebas reales.
+// La Lambda de Alexa usa los mismos valores para decir cuanto falta.
+constexpr int SECADO_MINUTOS_LIGERA = 90;
+constexpr int SECADO_MINUTOS_MEDIA = 180;
+constexpr int SECADO_MINUTOS_PESADA = 300;
+// A la sombra (nivel de luz 0 de dia) la ropa igual seca con el aire, mas lento:
+// un minuto vale 300/1000 de un minuto de sol pleno.
+constexpr unsigned long SECADO_TASA_SOMBRA_PERMIL = 300;

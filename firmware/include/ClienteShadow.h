@@ -22,11 +22,16 @@ struct Telemetria {
   int oscuro = -1; // -1 sin dato, 0 claro, 1 oscuro.
   Luz led = Luz::Desconocida;
   Origen origenLed = Origen::Ninguno;
+  // Carga de ropa y secado estimado (R6). Sin carga (Ninguna) no se reporta.
+  TipoCarga tipoCarga = TipoCarga::Ninguna;
+  uint64_t idCarga = 0;
+  EstadoCarga estadoCarga = EstadoCarga::SinCarga;
+  int progresoCarga = 0; // 0..100 % del secado estimado.
 };
 
 // Puente entre ESP32 y AWS IoT Core.
 // - Lee ordenes de "desired" (delta/get): posicion del tendedero, modo,
-//   minutos_reexponer y pedidos de calibracion del sensor.
+//   minutos_reexponer, pedidos de calibracion del sensor y cargas de ropa.
 // - NO mueve el servo: entrega cada orden al programa principal, que decide
 //   con LogicaEdge si la ejecuta (convivencia voz / logica automatica).
 // - Publica lecturas, posicion, modo, origen y calibracion en "reported".
@@ -42,6 +47,8 @@ public:
   void atender(unsigned long ahora, ServoTendedero* servo);
   // Devuelve true una sola vez por cada pedido de calibracion recibido.
   bool tomarPedidoCalibracion(Condicion& condicion, uint64_t& id);
+  // Devuelve true una sola vez por cada carga de ropa pedida (desired.carga).
+  bool tomarCarga(TipoCarga& tipo, uint64_t& id);
   // Devuelve true una sola vez por cada orden de posicion recibida.
   // origen = Ninguno si el delta no lo traia (ver LogicaEdge::resolverOrigen).
   bool tomarOrden(Posicion& posicion, Origen& origen);
@@ -69,6 +76,8 @@ public:
   bool solicitarModo(Modo modo);
   // Publica desired.led con el mismo formato que usa la Lambda de Alexa.
   bool solicitarLed(Luz luz);
+  // Publica desired.carga con el mismo formato que la Lambda de Alexa.
+  bool solicitarCarga(TipoCarga tipo);
   // Publica desired.calibracion_solicitada con el mismo formato que Lambda.
   bool solicitarCalibracion(Condicion condicion);
   // Pide el documento completo; la respuesta se imprime en el monitor serie.
@@ -92,9 +101,11 @@ private:
     Origen origen = Origen::Ninguno;
     Luz led = Luz::Desconocida;
     Origen origenLed = Origen::Ninguno;
+    TipoCarga tipoCarga = TipoCarga::Ninguna;
+    uint64_t idCarga = 0;
     // El delta trajo calibracion_solicitada sin "condicion": AWS omite los
     // campos anidados que no cambiaron (p. ej. al repetir "seco"). Hay que
-    // leer el desired completo con GET.
+    // leer el desired completo con GET. Lo mismo con carga sin "tipo".
     bool pedidoIncompleto = false;
   };
 
@@ -161,4 +172,12 @@ private:
   Luz luzPedida_ = Luz::Desconocida;
   Origen origenLuzPedido_ = Origen::Ninguno;
   Luz decisionLuz_ = Luz::Desconocida;
+  // Carga de ropa pedida y aun no entregada; y lo ultimo reportado de la carga.
+  bool hayCarga_ = false;
+  TipoCarga tipoCargaPedida_ = TipoCarga::Ninguna;
+  uint64_t idCargaPedida_ = 0;
+  EstadoCarga estadoCargaEnviado_ = EstadoCarga::SinCarga;
+  EstadoCarga estadoCargaAceptado_ = EstadoCarga::SinCarga;
+  uint64_t idCargaEnviado_ = 0;
+  uint64_t idCargaAceptado_ = 0;
 };

@@ -14,6 +14,9 @@
 // mojar la ropa. Va en el Edge por la misma razon que R1. La Nube (R2) vuelve a
 // exponer la ropa cuando hay luz y no llueve.
 //
+// R6 (Edge): en modo automatico, cuando la ropa alcanza su secado estimado,
+// resguardar para no dejarla todo el dia al sol (ver CargaRopa.h).
+//
 // Convivencia con la voz: en automatico, una orden de exponer se rechaza si hay
 // agua o es de noche (el ESP32 vuelve a escribir desired = resguardado), porque
 // R1 o R5 la deshacerian. Resguardar se acepta siempre. En manual se acepta
@@ -29,6 +32,15 @@ public:
   // oscuro: -1 = sin LDR o sin dato, 0 = de dia, 1 = de noche.
   static Posicion evaluarR5(Modo modo, int oscuro, Posicion destino) {
     return resguardarSi(modo, oscuro == 1, destino);
+  }
+
+  // R6 (Edge): en modo automatico, cuando la carga de ropa alcanza su secado
+  // estimado (recienSeca = true solo en esa muestra), resguardar para que el
+  // sol no la destina. Actua una sola vez por carga: si despues el usuario la
+  // expone por voz, R6 no la vuelve a guardar. En manual no mueve el brazo,
+  // pero el secado se sigue estimando para responder "ya esta seca?".
+  static Posicion evaluarR6(Modo modo, bool recienSeca, Posicion destino) {
+    return resguardarSi(modo, recienSeca, destino);
   }
 
   // true si una orden llegada por el Shadow (voz o nube) puede ejecutarse.

@@ -2,6 +2,7 @@
 #include <WiFi.h>
 #include <time.h>
 #include "CalibracionSensor.h"
+#include "CargaRopa.h"
 #include "ClienteShadow.h"
 #include "ConfiguracionOperacion.h"
 #include "LogicaEdge.h"
@@ -22,7 +23,11 @@
 //    resguarda la ropa. Tambien sin red.
 // 6. El LED es la luz para recoger la ropa: lo enciende la voz y se apaga solo
 //    tras LED_APAGADO_AUTOMATICO_MS.
-// 7. Publica sensores, posicion ESTIMADA, LED, modo, origen y umbrales en reported.
+// 7. Regla R6 (Edge): estima el secado de la carga de ropa con la luz recibida
+//    afuera y, en modo automatico, la resguarda cuando ya esta seca para que
+//    el sol no la destina. La carga empieza cuando el usuario dice por voz que
+//    tendio ropa y de que tipo.
+// 8. Publica sensores, posicion ESTIMADA, LED, modo, origen, secado y umbrales en reported.
 
 #if __has_include("calibracion_local.h")
 #include "calibracion_local.h"
@@ -51,6 +56,8 @@ ServoTendedero servo(SERVO_EXPUESTO_US, SERVO_RESGUARDADO_US, SERVO_FRECUENCIA_H
                      SERVO_ASENTAMIENTO_MS);
 ClienteShadow shadow;
 ConfiguracionOperacion operacion;
+CargaRopa carga;
+unsigned long ultimoSecado = 0; // Ultima muestra sumada a la dosis de secado.
 Origen origen = Origen::Ninguno; // Quien pidio el ultimo movimiento del brazo.
 SensorLuz ldr(REFERENCIA_LUZ_CLARO, REFERENCIA_LUZ_OSCURO);
 LuzLed led;
@@ -166,12 +173,40 @@ void resguardarPorRegla(Posicion decision, const char* regla, const char* motivo
   shadow.publicarDecisionEdge(decision);
 }
 
-// Reglas R1 (lluvia) y R5 (noche). Se evaluan tras cada lectura y no dependen de la red.
-void aplicarReglasEdge(unsigned long ahora) {
+// Nivel de luz de 0 a 1000 para el secado; -1 sin LDR.
+int nivelLuzPermil() {
+  if (luzSimulada >= 0) return luzSimulada ? 0 : 1000;
+  if (!ldr.instalado()) return -1;
+  return constrain(static_cast<int>(ldr.nivel(luzRaw)), 0, 1000);
+}
+
+// Suma la muestra a la dosis de secado. Devuelve true si la carga se acaba de secar.
+bool actualizarSecado(unsigned long ahora) {
+  const unsigned long dt = ultimoSecado ? ahora - ultimoSecado : 0;
+  ultimoSecado = ahora;
+  const bool recienSeca = carga.acumular(dt, posicion == Posicion::Expuesto, agua, oscuro,
+                                         nivelLuzPermil());
+  if (recienSeca) Serial.printf("[SECADO] carga seca (100 %%) ms=%lu\n", ahora);
+  return recienSeca;
+}
+
+// Reglas R1 (lluvia), R5 (noche) y R6 (ropa seca). Se evaluan tras cada
+// lectura y no dependen de la red.
+void aplicarReglasEdge(unsigned long ahora, bool recienSeca = false) {
   resguardarPorRegla(LogicaEdge::evaluarR1(operacion.modo(), agua, servo.destino()),
                      "R1", "agua detectada", ahora);
   resguardarPorRegla(LogicaEdge::evaluarR5(operacion.modo(), oscuro, servo.destino()),
                      "R5", "es de noche", ahora);
+  resguardarPorRegla(LogicaEdge::evaluarR6(operacion.modo(), recienSeca, servo.destino()),
+                     "R6", "la ropa ya esta seca", ahora);
+}
+
+// Carga de ropa pedida por voz: reinicia el secado estimado.
+void empezarCarga(TipoCarga tipo, uint64_t id) {
+  if (!carga.empezar(tipo, id)) return; // Pedido ya atendido (p. ej. GET al reconectar).
+  Serial.printf("[SECADO] carga nueva tipo=%s objetivo=%d min\n",
+                tipo == TipoCarga::Ligera ? "ligera" : (tipo == TipoCarga::Media ? "media" : "pesada"),
+                CargaRopa::minutosObjetivo(tipo));
 }
 
 // Orden llegada por el Shadow (Alexa o Lambdas de la Nube).
@@ -223,7 +258,8 @@ void calibrar(Condicion condicion, uint64_t id) {
 #ifdef MODO_ENSAYO_RNF
 // Comandos de ensayo por monitor serie:
 // exponer | resguardar | auto | manual | led_on | led_off | ldr_oscuro |
-// ldr_claro | ldr_real | calibrar_seco | calibrar_mojado | estado | wifi_off | wifi_on.
+// ldr_claro | ldr_real | calibrar_seco | calibrar_mojado | tender_ligera |
+// tender_media | tender_pesada | estado | wifi_off | wifi_on.
 // Las ordenes se publican en desired (como Lambda) y vuelven como delta desde
 // AWS, de modo que el recorrido por la nube se conserva.
 bool wifiCortado = false;   // wifi_off: corte de red con el ESP32 encendido.
@@ -265,6 +301,12 @@ void atenderConsola(unsigned long ahora) {
           shadow.solicitarCalibracion(linea == "calibrar_seco" ? Condicion::Seco : Condicion::Mojado);
       Serial.printf("[ENSAYO] pedido %s %s ms=%lu\n", linea.c_str(),
                     ok ? "publicado" : "NO publicado (sin MQTT)", ahora);
+    } else if (linea == "tender_ligera" || linea == "tender_media" || linea == "tender_pesada") {
+      const TipoCarga tipo = linea == "tender_ligera" ? TipoCarga::Ligera
+                           : (linea == "tender_media" ? TipoCarga::Media : TipoCarga::Pesada);
+      const bool ok = integracion && shadow.solicitarCarga(tipo);
+      Serial.printf("[ENSAYO] carga %s %s ms=%lu\n", linea.c_str() + 7,
+                    ok ? "publicada" : "NO publicada (sin MQTT)", ahora);
     } else if (linea == "auto" || linea == "manual") {
       const bool ok = integracion &&
           shadow.solicitarModo(linea == "auto" ? Modo::Automatico : Modo::Manual);
@@ -317,6 +359,8 @@ void setup() {
   calibracion.iniciar(REFERENCIA_SECO_FABRICA, REFERENCIA_AGUA_FABRICA);
   // Modo y espera guardados: sin Internet, R1 sigue en el modo que tenia.
   operacion.iniciar();
+  // Carga de ropa y secado acumulado: un reinicio no pierde el progreso.
+  carga.iniciar();
   // Seguridad: sin parametros validos, solo se leen valores ADC.
   // No se intenta AWS ni se da una orden al servo.
   integracion = calibracion.valida() && servoValido() && credencialesConfiguradas() &&
@@ -327,7 +371,8 @@ void setup() {
 #ifdef MODO_ENSAYO_RNF
   Serial.println("[ENSAYO] Firmware de ensayo RNF: comandos exponer | resguardar | auto | "
                  "manual | led_on | led_off | ldr_oscuro | ldr_claro | ldr_real | "
-                 "calibrar_seco | calibrar_mojado | estado | "
+                 "calibrar_seco | calibrar_mojado | tender_ligera | tender_media | "
+                 "tender_pesada | estado | "
                  "wifi_off | wifi_on");
 #endif
   if (!integracion) {
@@ -356,7 +401,8 @@ void loop() {
   // Paso 1: actualizar las lecturas y evaluar R1 y R5 (sin depender de la red).
   if (ahora - ultimaLectura >= INTERVALO_SENSOR_MS) {
     muestrear(ahora);
-    if (integracion) aplicarReglasEdge(ahora);
+    const bool recienSeca = integracion && actualizarSecado(ahora);
+    if (integracion) aplicarReglasEdge(ahora, recienSeca);
     apagarLedPorTiempo(ahora); // No necesita servo ni AWS.
   }
 
@@ -429,6 +475,9 @@ void loop() {
   if (shadow.tomarPedidoCalibracion(condicion, idCalibracion)) {
     calibrar(condicion, idCalibracion);
   }
+  TipoCarga tipoCarga = TipoCarga::Ninguna;
+  uint64_t idCarga = 0;
+  if (shadow.tomarCarga(tipoCarga, idCarga)) empezarCarga(tipoCarga, idCarga);
 
   // Paso 4: solo despues del tiempo de movimiento se estima la posicion.
   // No hay sensor fisico que confirme si el brazo se atasco.
@@ -461,6 +510,10 @@ void loop() {
   telemetria.oscuro = oscuro;
   telemetria.led = LED_INSTALADO ? led.estado() : Luz::Desconocida;
   telemetria.origenLed = origenLed;
+  telemetria.tipoCarga = carga.tipo();
+  telemetria.idCarga = carga.id();
+  telemetria.estadoCarga = carga.estado();
+  telemetria.progresoCarga = carga.progreso();
   shadow.reportar(ahora, telemetria, calibracion.estado());
   delay(1);
 }

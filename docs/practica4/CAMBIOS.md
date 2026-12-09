@@ -110,6 +110,14 @@ El diseño parte de cuatro reportes para el usuario: secado, mejor momento para 
 - **Scripts de ensayo:** los de la P3 se movieron a `tools/practica3/` (observación de la P3). `grabar_rnf.py` se movió a `tools/` y usa los comandos de la P4.
 - **Alerta de facturación:** paso nuevo en la guía manual (sección 10).
 
+### 1.13 «¿Ya está seca mi ropa?» y R6 (después de la entrega)
+
+Sugerencia del docente: responder si la ropa ya está seca, sin dejarla al sol todo el día. El usuario dice qué tendió («Alexa, tendí toallas») y el ESP32 suma la **dosis de luz** que recibe la ropa afuera. Cuando alcanza el objetivo del tipo de tela (ligera 90, media 180, pesada 300 minutos de sol pleno), la carga pasa a `seca` y la nueva regla **R6** la resguarda para que no se destiña. En modo manual R6 no mueve el brazo, pero la dosis sigue contando. R2 no vuelve a exponer una carga seca. El reporte A del mockup muestra ahora el avance de la carga y la hora estimada. Detalle en [CONTRATO.md](CONTRATO.md#dosis-de-luz-y-r6).
+
+### 1.14 Límite de intentos de vinculación (después de la entrega)
+
+Sugerencia del docente: evitar que se adivinen códigos al azar. Tras 5 códigos inexistentes en una hora, la vinculación de ese usuario queda en pausa una hora. Se guarda en `tendedero_vinculaciones` con `thingName = "#intentos"`, sin tabla ni permisos nuevos. Detalle en [CONTRATO.md](CONTRATO.md#límite-de-intentos-de-vinculación).
+
 ## 2. Archivos modificados
 
 | Área | Archivos | Cambio |
@@ -136,6 +144,8 @@ El diseño parte de cuatro reportes para el usuario: secado, mejor momento para 
 | Espera mínima | `firmware/include/config.h`, `lambda/lambda_function.py` y el ZIP, `lambda/almacenamiento/lambda_function.py`, pruebas y `tools/casos_alexa.json` | `minutos_reexponer` pasa de 5–240 a 15–240. |
 | Varios tendederos | `tests/fake_vinculaciones.py` (nuevo), `tests/test_lambda_integration.py`, `tests/test_herramientas_nube.py`, `tests/test_static_contract.py` | Tabla con clave compuesta en memoria; pruebas de varios tendederos, nombres, tope, renombrado y desvinculación. |
 | Paquete de la Lambda (después de la entrega) | `lambda/lambda_deployment_p3.zip` (eliminado), `tools/empaquetar_lambda.py` (nuevo), `lambda/requirements.txt`, `.gitignore` | El ZIP ya no se versiona. Se genera con el script, con todas las dependencias fijadas en las versiones del ZIP entregado y descargadas para Linux x86_64 y Python 3.11. Las filas anteriores que mencionan «el ZIP» se refieren a ese archivo eliminado. |
+| Secado y R6 (después de la entrega) | `firmware/include/CargaRopa.h` (nuevo), `firmware/include/LogicaEdge.h`, `firmware/include/TiposTendedero.h`, `firmware/include/config.h`, `firmware/include/ClienteShadow.h`, `firmware/src/ClienteShadow.cpp`, `firmware/src/Tendedero.cpp`, `lambda/lambda_function.py`, `lambda/supervisor/lambda_function.py`, `lambda/almacenamiento/lambda_function.py`, `alexa/interaction-model-es-MX.json`, `docs/practica4/mockups/`, pruebas | Dosis de luz por tipo de tela, `desired`/`reported.carga`, R6, R2 sin ropa seca, eventos de carga, intents `TenderRopaIntent` y `ConsultarSecadoIntent`, reporte A rediseñado. |
+| Límite de intentos (después de la entrega) | `lambda/lambda_function.py`, `tests/fake_vinculaciones.py`, `tests/test_lambda_integration.py`, `tests/test_herramientas_nube.py` | Pausa de 60 min tras 5 códigos inexistentes en 60 min. |
 
 ## 3. Pasos para cada integrante
 
@@ -191,10 +201,11 @@ Seguir [ALEXA.md](ALEXA.md):
 - **Informe.** `docs/INFORME.md` describe la práctica 3.
 - **Circuito y fotos.** Los pines no cambiaron, pero el esquema y la foto muestran el montaje anterior.
 - **Verificación en hardware.** El firmware compila en todos sus perfiles y las pruebas locales pasan. No se probó todavía en el ESP32 ni en las consolas de AWS y Alexa.
+- **Tiempos de secado.** Los objetivos de R6 (90, 180 y 300 minutos de sol pleno) y la tasa a la sombra (30 %) son estimaciones. Hay que ajustarlos en `config.h` con ensayos reales tendiendo cada tipo de ropa.
 
 ## 5. Recomendaciones a futuro
 
 - **Alta automática de dispositivos.** Un script de aprovisionamiento o Fleet Provisioning, descritos en [GUIA_AWS.md](GUIA_AWS.md) §8.
-- **Prueba de posesión.** El código de la etiqueta no demuestra que el usuario tenga el tendedero. Una mejora es un botón en el dispositivo que habilite la vinculación durante unos minutos, como el emparejamiento de un parlante Bluetooth.
+- **Prueba de posesión.** El código de la etiqueta no demuestra que el usuario tenga el tendedero. El límite de intentos impide adivinarlo, pero no evita que lo use quien vio la etiqueta. Una mejora es un botón en el dispositivo que habilite la vinculación durante unos minutos, como el emparejamiento de un parlante Bluetooth.
 - **Historial de datos.** El Shadow solo guarda el estado actual. Para análisis y predicción, una regla de AWS IoT puede copiar cada actualización a una tabla de historial con clave `thingName` y fecha. `lectura_adc` y los resultados de calibración ya quedan disponibles para eso.
 - **Datos del producto.** `tendedero_dispositivos` puede crecer con ubicación, modelo y versión de firmware sin rediseño.

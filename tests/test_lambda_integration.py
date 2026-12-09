@@ -78,8 +78,8 @@ class LambdaTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, env))
 
     def bound(self, user):
-        """thingName -> nombre de los tendederos del usuario."""
-        return {t: i["nombre"] for t, i in self.bindings_table.de(user).items()}
+        """thingName -> nombre de los tendederos del usuario (sin el registro "#intentos")."""
+        return {t: i["nombre"] for t, i in self.bindings_table.de(user).items() if not t.startswith("#")}
 
     def query_device(self, IndexName, KeyConditionExpression, ExpressionAttributeValues):
         self.assertEqual(IndexName, "codigoVinculacion-index")
@@ -391,6 +391,108 @@ class LambdaTests(unittest.TestCase):
         shadow["reported"]["modo"] = "manual"
         self.assertIn("He solicitado", self.ask("A", "ExponerTendederoIntent"))
         self.assertEqual(shadow["desired"]["posicion"], "expuesto")
+
+    # ------------------------------------------------------------ secado (R6)
+
+    def test_tender_ropa_inicia_la_carga(self):
+        self.ask("A", "VincularThingIntent", codigo="111111")
+        shadow = self.shadows["tendedero-uno"]
+        shadow["reported"] = {"posicion": "expuesto", "modo": "automatico"}
+        respuesta = self.ask("A", "TenderRopaIntent", tipo="toallas")
+        self.assertIn("ropa pesada", respuesta)
+        self.assertIn("unas 5 horas", respuesta)
+        self.assertIn("la guardaré bajo el techo", respuesta)
+        carga = shadow["desired"]["carga"]
+        self.assertEqual(carga["tipo"], "pesada")
+        self.assertIsInstance(carga["id"], int)
+        # Repetir el mismo tipo da otro id: el ESP32 lo toma como una carga nueva.
+        shadow["reported"]["modo"] = "manual"
+        shadow["reported"]["posicion"] = "resguardado"
+        with patch("time.time", return_value=carga["id"] / 1000 + 60):
+            respuesta = self.ask("A", "TenderRopaIntent", tipo="jeans")
+        self.assertNotEqual(shadow["desired"]["carga"]["id"], carga["id"])
+        self.assertIn("modo manual: no la guardaré sola", respuesta)
+        self.assertIn("Ahora está bajo el techo", respuesta)
+
+    def test_tender_ropa_sin_tipo_pregunta_que_se_tendio(self):
+        self.ask("A", "VincularThingIntent", codigo="111111")
+        respuesta = self.ask_full("A", "TenderRopaIntent")
+        directiva = respuesta["directives"][0]
+        self.assertEqual(directiva["type"], "Dialog.ElicitSlot")
+        self.assertEqual(directiva["slotToElicit"], "tipo")
+        self.assertIn("Qué tendiste", respuesta["outputSpeech"]["ssml"])
+        self.assertNotIn("desired", self.shadows["tendedero-uno"])
+        self.assertIn("Qué tendiste", self.ask("A", "TenderRopaIntent", tipo="ropa de astronauta"))
+
+    def test_ya_esta_seca_mi_ropa(self):
+        self.ask("A", "VincularThingIntent", codigo="111111")
+        shadow = self.shadows["tendedero-uno"]
+        shadow["reported"] = {"posicion": "expuesto", "modo": "automatico"}
+        self.assertIn("No sé qué ropa tendiste", self.ask("A", "ConsultarSecadoIntent"))
+        self.ask("A", "TenderRopaIntent", tipo="camisas")
+        self.assertIn("Todavía no recibo la carga", self.ask("A", "ConsultarSecadoIntent"))
+        pedida = shadow["desired"]["carga"]
+        shadow["reported"]["carga"] = {**pedida, "estado": "secando", "progreso": 50}
+        respuesta = self.ask("A", "ConsultarSecadoIntent")
+        self.assertIn("50 por ciento", respuesta)
+        self.assertIn("una hora y media", respuesta)  # 50 % de 180 min
+        shadow["reported"]["posicion"] = "resguardado"
+        self.assertIn("no avanza", self.ask("A", "ConsultarSecadoIntent"))
+        shadow["reported"].update({"origen": "edge", "carga": {**pedida, "estado": "seca", "progreso": 100}})
+        respuesta = self.ask("A", "ConsultarSecadoIntent")
+        self.assertIn("es probable que ya esté seca", respuesta)
+        self.assertIn("La guardé bajo el techo", respuesta)
+        self.assertIn("estimación", respuesta)
+        # "Como esta el tendedero" da el motivo y no promete volver a exponer.
+        shadow["reported"].update({"agua_detectada": False, "oscuro": False})
+        respuesta = self.ask("A", "ConsultarPosicionIntent")
+        self.assertIn("la ropa ya está seca", respuesta)
+        self.assertNotIn("Volverá a salir", respuesta)
+
+    def test_minutos_de_secado_coinciden_con_el_firmware(self):
+        config = (ROOT / "firmware/include/config.h").read_text(encoding="utf-8")
+        for tipo, minutos in self.module["MINUTOS_SECADO"].items():
+            self.assertIn("SECADO_MINUTOS_{} = {};".format(tipo.upper(), minutos), config)
+
+    # ------------------------------------------------- limite de intentos
+
+    def test_limite_de_intentos_de_vinculacion(self):
+        reloj = [1_800_000_000]
+        with patch("time.time", side_effect=lambda: reloj[0]):
+            for intento in range(1, 4):
+                respuesta = self.ask("A", "VincularThingIntent", codigo="999999")
+                self.assertIn("No encontré", respuesta)
+            self.assertIn("Te quedan 2 intentos", respuesta)
+            # Un codigo mal dicho (formato invalido) no cuenta como intento.
+            self.ask("A", "VincularThingIntent", codigo="12")
+            self.assertIn("Te queda 1 intento", self.ask("A", "VincularThingIntent", codigo="999998"))
+            self.assertIn("pauso la vinculación", self.ask("A", "VincularThingIntent", codigo="999997"))
+            # Bloqueado: ni siquiera el codigo correcto se acepta.
+            respuesta = self.ask("A", "VincularThingIntent", codigo="111111")
+            self.assertIn("en pausa", respuesta)
+            self.assertIn("60 minutos", respuesta)
+            self.assertEqual(self.bound("A"), {})
+            # Otro usuario no queda afectado.
+            self.assertIn("He vinculado", self.ask("B", "VincularThingIntent", codigo="222222"))
+            # El registro de intentos no es un tendedero.
+            self.assertIn("No tienes un tendedero vinculado", self.ask("A", "ConsultarAguaIntent"))
+            reloj[0] += 59 * 60 + 1
+            self.assertIn("1 minuto", self.ask("A", "VincularThingIntent", codigo="111111"))
+            reloj[0] += 60
+            self.assertIn("He vinculado", self.ask("A", "VincularThingIntent", codigo="111111"))
+        self.assertEqual(self.bound("A"), {"tendedero-uno": "principal"})
+        self.assertNotIn("#intentos", self.bindings_table.de("A"), "vincular bien borra el registro")
+
+    def test_los_fallos_viejos_no_se_acumulan(self):
+        reloj = [1_800_000_000]
+        with patch("time.time", side_effect=lambda: reloj[0]):
+            for _ in range(4):
+                self.ask("A", "VincularThingIntent", codigo="999999")
+            reloj[0] += 61 * 60  # Paso la ventana de una hora: la cuenta empieza de nuevo.
+            respuesta = self.ask("A", "VincularThingIntent", codigo="999999")
+        self.assertNotIn("pauso", respuesta)
+        self.assertNotIn("Te queda", respuesta)
+        self.assertEqual(self.bindings_table.de("A")["#intentos"]["fallos"], 1)
 
 if __name__ == "__main__":
     unittest.main()

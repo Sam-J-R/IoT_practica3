@@ -5,7 +5,8 @@ Disparadores (reglas de AWS IoT, ver aws/reglas/):
   -> una lectura (sk = "lectura#<fecha ISO>") con SOLO los datos de los sensores.
      Se guarda una por mensaje publicado: asi se mide la integridad (RNF).
 - tendedero_cambios: {"actual": {...}, "anterior": {...}, "thingName": "...", "ts": <ms>}
-  -> un evento por cada cambio de posicion, agua, modo, LED o luz ambiente
+  -> un evento por cada cambio de posicion, agua, modo, LED, luz ambiente o
+     estado de la carga de ropa (R6)
      (sk = "evento#<fecha ISO>#<cambio>"). La regla entrega todos los documentos
      y esta Lambda compara: asi tambien se guarda el primer cambio de un campo
      que el documento anterior no tenia.
@@ -16,7 +17,10 @@ Que se guarda y para que (ver docs/practica4/CONTRATO.md, "Modelo del historico"
 - Eventos (TTL 365 dias): horas expuesta, lluvias, noches y quien movio el
   tendedero. Los de posicion guardan ademas si habia agua y si era de noche,
   para distinguir la proteccion por lluvia (R1) de la de la noche (R5).
-- Posicion, modo, origen y LED no se repiten en las lecturas: ya estan en los eventos.
+- Eventos de carga: cuando se tiende ropa nueva y cuando queda seca (R6), con
+  el tipo de tela. Dan las cargas secadas por semana y cuanto tardo cada una.
+- Posicion, modo, origen, LED y carga no se repiten en las lecturas: ya estan
+  en los eventos.
 
 Valida tipos y rangos y descarta el mensaje completo si un campo conocido es
 invalido. Agrega thingName, marcas de tiempo (ts_iot de la regla, ts_guardado de
@@ -43,6 +47,8 @@ POSICIONES = ("expuesto", "resguardado")
 MODOS = ("manual", "automatico")
 ORIGENES = ("voz", "edge", "nube")
 ESTADOS_LED = ("encendido", "apagado")
+TIPOS_CARGA = ("ligera", "media", "pesada")
+ESTADOS_CARGA = ("secando", "seca")
 
 _tabla = boto3.resource("dynamodb").Table(TABLA)
 
@@ -73,6 +79,16 @@ def _booleano(valor, campo):
     return valor
 
 
+def _carga(valor):
+    """carga = {tipo, id, estado, progreso}. Se guardan tipo, estado y progreso."""
+    if not isinstance(valor, dict):
+        raise MensajeInvalido(f"carga={valor!r} no es un objeto")
+    return {"tipo": _opcion(valor.get("tipo"), TIPOS_CARGA, "carga.tipo"),
+            "estado": _opcion(valor.get("estado"), ESTADOS_CARGA, "carga.estado"),
+            "progreso": _entero(valor.get("progreso"), 0, 100, "carga.progreso"),
+            "id": _entero(valor.get("id"), 1, 10**14, "carga.id")}
+
+
 # Campos del reported que se guardan. Los que valen null (sin dato) se omiten.
 VALIDADORES = {
     "lectura_adc": lambda v: _entero(v, 0, 4095, "lectura_adc"),
@@ -88,6 +104,8 @@ VALIDADORES = {
     "led": lambda v: _opcion(v, ESTADOS_LED, "led"),
     "origen_led": lambda v: _opcion(v, ORIGENES, "origen_led"),
     "luz_simulada": lambda v: _booleano(v, "luz_simulada"),
+    # Secado estimado (R6).
+    "carga": _carga,
 }
 
 
@@ -150,6 +168,16 @@ def items_eventos(thing, ts, actual, anterior):
             item["luz_simulada"] = True
         if "ts_dispositivo" in actual:
             item["ts_dispositivo"] = actual["ts_dispositivo"]
+        eventos.append(item)
+    # Carga de ropa: una carga nueva (otro id) o un cambio de estado (secando -> seca).
+    # El progreso cambia cada minuto y no genera eventos.
+    carga, previa = actual.get("carga"), anterior.get("carga") or {}
+    if carga and (carga["id"] != previa.get("id") or carga["estado"] != previa.get("estado")):
+        item = {**_comunes(thing, ts, "evento", DIAS_EVENTOS), "sk": f"evento#{iso(ts)}#carga",
+                "cambio": "carga", "tipo_carga": carga["tipo"], "estado_carga": carga["estado"],
+                "progreso": carga["progreso"]}
+        if "posicion" in actual:
+            item["posicion"] = actual["posicion"]
         eventos.append(item)
     return eventos
 
