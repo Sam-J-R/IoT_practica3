@@ -502,7 +502,8 @@ void ClienteShadow::procesar(const Evento& evento, unsigned long ahora, ServoTen
         ultimoAceptado_ = ahora;
         primerReporte_ = false;
         reportePendiente_ = 0;
-        Serial.printf("[SHADOW] reported aceptado ms=%lu\n", ahora);
+        Serial.printf("[SHADOW] reported aceptado seq=%lu ms=%lu\n",
+                      static_cast<unsigned long>(evento.reporte), ahora);
       }
       break;
     case Tipo::ReporteRechazado:
@@ -622,12 +623,19 @@ void ClienteShadow::reportar(unsigned long ahora, const Telemetria& telemetria,
              nombre(telemetria.estadoCarga), telemetria.progresoCarga);
   }
 
+  // seq = numero de este reporte (el mismo del clientToken); arranque = numero
+  // de encendido. El par identifica el mensaje en DynamoDB (integridad por id).
   const uint32_t reporte = ++secuencia_;
-  char payload[928];
+  char identificacion[48] = "";
+  if (telemetria.arranque != 0) {
+    snprintf(identificacion, sizeof(identificacion), ",\"seq\":%lu,\"arranque\":%lu",
+             static_cast<unsigned long>(reporte), static_cast<unsigned long>(telemetria.arranque));
+  }
+  char payload[976];
   snprintf(payload, sizeof(payload),
            "{\"state\":{\"reported\":{\"lectura_adc\":%d,\"agua_detectada\":%s,"
-           "\"posicion\":%s%s%s%s}},\"clientToken\":\"%lu-%lu\"}",
-           telemetria.lecturaAdc, valorAgua, valorPosicion, operacion, carga, bloque,
+           "\"posicion\":%s%s%s%s%s}},\"clientToken\":\"%lu-%lu\"}",
+           telemetria.lecturaAdc, valorAgua, valorPosicion, identificacion, operacion, carga, bloque,
            static_cast<unsigned long>(sesion_), static_cast<unsigned long>(reporte));
   ultimoEnvio_ = ahora;
   reportePendiente_ = reporte;
@@ -644,6 +652,9 @@ void ClienteShadow::reportar(unsigned long ahora, const Telemetria& telemetria,
   calibracionEnviada_ = calibracionNueva ? calibracion.revision : calibracionAceptada_;
   if (esp_mqtt_client_enqueue(cliente_, update_.c_str(), payload, 0, 0, 0, true) < 0) {
     Serial.println("[SHADOW] Error al enviar reported. Se reintentara.");
+  } else {
+    Serial.printf("[SHADOW] reported publicado seq=%lu ms=%lu\n",
+                  static_cast<unsigned long>(reporte), ahora);
   }
 }
 

@@ -31,9 +31,19 @@ Abrir `firmware/` en PlatformIO. Placa `esp32doit-devkit-v1`, serie 115200. Los 
 | `servo_test` | Diagnóstico del servo por comandos serie `A`/`C`. |
 | `sensor_shadow_test` | MQTT TLS y reporte ADC sin mover servo. |
 | `tendedero_shadow` | Programa final, perfil predeterminado. |
-| `tendedero_ensayo` | Programa final + comandos serie de ensayo (`abrir`, `cerrar`, `estado`, `wifi_off`, `wifi_on`) para medir RNF. |
+| `tendedero_ensayo` | Programa final + comandos serie de ensayo (`exponer`, `resguardar`, `estado`, `wifi_off`, `wifi_on`, `portal`, `olvidar_wifi`, entre otros) para medir RNF. |
 
-Antes de la integración, copiar y completar localmente `firmware/include/secrets.example.h` como `secrets.h` y `calibracion.example.h` como `calibracion_local.h`. Los valores de calibración deben provenir del montaje. Sin credenciales y parámetros válidos, el programa final solo lee ADC.
+Antes de la integración, copiar y completar localmente `firmware/include/secrets.example.h` como `secrets.h` (endpoint, Thing y certificados) y `calibracion.example.h` como `calibracion_local.h`. Los valores de calibración deben provenir del montaje. Sin credenciales y parámetros válidos, el programa final solo lee ADC.
+
+### Configurar el Wi-Fi (portal cautivo, RF16)
+
+El Wi-Fi ya no se compila en el firmware: se configura con un portal cautivo (WiFiManager) y el ESP32 lo guarda en su memoria.
+
+1. Si el tendedero no tiene una red guardada, o la red guardada no responde durante 60 s, abre un punto de acceso `Tendedero-XXXX` y el LED parpadea. Para abrirlo a propósito: **encender, esperar a que arranque y mantener el botón BOOT 3 s**. No presionar BOOT al encender: el ESP32 entraría en modo de descarga.
+2. Conectarse desde el celular a `Tendedero-XXXX` con la clave de la etiqueta (`PORTAL_AP_CLAVE` en `secrets.h`; si no se define, `tendedero`). El celular abre el portal solo; si no, ir a `http://192.168.4.1`.
+3. Elegir **Configure WiFi**, la red y su contraseña, y guardar. El ESP32 se conecta y cierra el portal; en el monitor serie aparece `[RED] credenciales guardadas`.
+
+Mientras el portal está abierto, las reglas R1, R5 y R6 siguen funcionando. Si nadie se conecta en 3 minutos, el portal se cierra y se vuelve a probar la red guardada. El menú solo permite configurar el Wi-Fi (sin actualización de firmware por el portal).
 
 Desde la raíz, con PlatformIO instalado:
 

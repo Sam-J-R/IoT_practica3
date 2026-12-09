@@ -47,6 +47,21 @@ constexpr unsigned long LED_APAGADO_AUTOMATICO_MS = 600000;
 // asociarse: la estacion queda en WL_IDLE_STATUS. Tras este tiempo sin conexion
 // se pide la asociacion otra vez.
 constexpr unsigned long RECONEXION_WIFI_MS = 20000;
+// Portal cautivo para configurar el Wi-Fi (RF16, PortalWifi.h y LogicaRed.h).
+// Boton BOOT de la placa: se mantiene con el programa en marcha, nunca al
+// encender (GPIO 0 en bajo al reiniciar pone el ESP32 en modo de descarga).
+constexpr int PIN_BOTON_PORTAL = 0;
+constexpr unsigned long PORTAL_BOTON_MS = 3000;          // Mantenerlo 3 s abre el portal.
+constexpr unsigned long PORTAL_IGNORAR_BOTON_MS = 2000;  // Tras arrancar no se lee.
+// Con red guardada pero sin conexion, el portal se abre tras este tiempo. Un
+// corte breve del router (reconexion medida en la P4: 6-7 s) no lo abre.
+constexpr unsigned long PORTAL_ESPERA_SIN_RED_MS = 60000;
+// Abierto sin nadie conectado, el portal se cierra solo y se vuelve a probar
+// la red guardada. Sin credenciales queda abierto.
+constexpr unsigned long PORTAL_DURACION_MS = 180000;
+constexpr unsigned long PORTAL_CONEXION_S = 15;  // Prueba de la red que se guarda en el portal.
+constexpr unsigned long PORTAL_PARPADEO_MS = 500; // El LED parpadea con el portal abierto.
+
 // Diferencia minima entre las referencias de claro y oscuro para aceptarlas.
 constexpr int SEPARACION_MINIMA_LUZ = 200;
 

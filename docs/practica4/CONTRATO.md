@@ -75,6 +75,8 @@ Referencia para mantener compatibles el firmware, la Lambda y la Skill. Reemplaz
 | `reported.carga.estado` | string | `secando`, `seca` | ESP32 | `seca` cuando la dosis de luz alcanzó el objetivo del tipo. La usan R6, R2 (no vuelve a exponer ropa seca) y «¿ya está seca mi ropa?». Ausente si nunca se tendió una carga. |
 | `reported.carga.progreso` | entero | 0–100 (%) | ESP32 | Dosis de luz acumulada sobre el objetivo. Se guarda en la memoria del ESP32 (sobrevive a reinicios). Es una estimación: no hay sensor de humedad en la ropa. |
 | `reported.luz_simulada` | booleano | `true`; `null` lo borra | ESP32, **solo perfil de ensayo** | La luz viene de los comandos `ldr_oscuro` / `ldr_claro`, no del LDR. No mezclar con datos reales. El firmware de producción no lo envía. |
+| `reported.seq` | entero | 1, 2, 3… | ESP32 | Número de reporte desde el arranque (el mismo del `clientToken`). Con `arranque`, identifica cada mensaje para medir la integridad del almacenamiento uno a uno. |
+| `reported.arranque` | entero | 1, 2, 3… | ESP32 | Número de encendido, guardado en la memoria del ESP32. Evita confundir el `seq` 1 de dos arranques distintos. |
 | `reported.ts_dispositivo` | entero | Epoch en ms (NTP) | ESP32, **solo perfil de ensayo** | Hora del ESP32 en cada reporte, para medir la latencia de almacenamiento (`tools/medir_almacenamiento.py`). Nadie más lo usa, así que el firmware de producción no lo envía. |
 
 ### Criterio: cada campo tiene quien lo use
@@ -326,7 +328,7 @@ Las duraciones (horas afuera, de lluvia, de luz) no se guardan: se calculan rest
 
 | Tipo de ítem | `sk` | Campos | TTL | Por qué |
 |---|---|---|---|---|
-| Lectura | `lectura#<fecha>` | `lectura_adc`, `agua_detectada`, `nivel_luz`, `oscuro`, `ts_dispositivo` (y `luz_simulada` en ensayos) | 30 días | Una por mensaje publicado, para medir la integridad del almacenamiento. Sirven para la curva de luz del último mes y la deriva del sensor. Posición, modo, origen y LED no se repiten: están en los eventos. |
+| Lectura | `lectura#<fecha>` | `lectura_adc`, `agua_detectada`, `nivel_luz`, `oscuro`, `seq`, `arranque`, `ts_dispositivo` (y `luz_simulada` en ensayos) | 30 días | Una por mensaje publicado, para medir la integridad del almacenamiento: cada `(arranque, seq)` publicado debe tener su lectura. Sirven para la curva de luz del último mes y la deriva del sensor. Posición, modo, origen y LED no se repiten: están en los eventos. |
 | Evento de posición | `evento#<fecha>#posicion` | `posicion`, `origen`, `agua_detectada`, `oscuro` | 365 días | El contexto distingue la protección por lluvia (R1) de la de la noche (R5); `origen` dice quién lo movió. |
 | Evento de agua | `evento#<fecha>#agua` | `agua_detectada` | 365 días | Inicio y fin de cada lluvia. |
 | Evento de luz | `evento#<fecha>#luz` | `oscuro` | 365 días | Anochecer y amanecer: horas de luz por día. |

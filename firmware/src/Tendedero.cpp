@@ -7,6 +7,7 @@
 #include "ConfiguracionOperacion.h"
 #include "LogicaEdge.h"
 #include "LuzLed.h"
+#include "PortalWifi.h"
 #include "SensorAgua.h"
 #include "SensorLuz.h"
 
@@ -27,7 +28,11 @@
 //    afuera y, en modo automatico, la resguarda cuando ya esta seca para que
 //    el sol no la destina. La carga empieza cuando el usuario dice por voz que
 //    tendio ropa y de que tipo.
-// 8. Publica sensores, posicion ESTIMADA, LED, modo, origen, secado y umbrales en reported.
+// 8. Publica sensores, posicion ESTIMADA, LED, modo, origen, secado y umbrales en reported,
+//    con un numero de reporte (seq) y de arranque para medir la integridad.
+// 9. La red Wi-Fi se configura con un portal cautivo (PortalWifi, RF16): se
+//    abre sin credenciales, si la red guardada no responde o al mantener el
+//    boton BOOT 3 s. No bloquea: R1, R5 y R6 siguen funcionando.
 
 #if __has_include("calibracion_local.h")
 #include "calibracion_local.h"
@@ -47,6 +52,10 @@
 #include "secrets.example.h"
 #endif
 
+#ifndef PORTAL_AP_CLAVE
+#define PORTAL_AP_CLAVE "tendedero"
+#endif
+
 namespace {
 constexpr unsigned long REINTENTO_RED_MS = 10000;
 constexpr time_t RELOJ_MINIMO = 1704067200; // 2024-01-01 UTC, descarta un reloj sin SNTP.
@@ -57,6 +66,10 @@ ServoTendedero servo(SERVO_EXPUESTO_US, SERVO_RESGUARDADO_US, SERVO_FRECUENCIA_H
 ClienteShadow shadow;
 ConfiguracionOperacion operacion;
 CargaRopa carga;
+PortalWifi red;
+// Numero de arranque guardado en NVS: junto con el numero de reporte (seq)
+// identifica cada mensaje aunque el ESP32 se reinicie (integridad por id).
+uint32_t arranque = 0;
 unsigned long ultimoSecado = 0; // Ultima muestra sumada a la dosis de secado.
 Origen origen = Origen::Ninguno; // Quien pidio el ultimo movimiento del brazo.
 SensorLuz ldr(REFERENCIA_LUZ_CLARO, REFERENCIA_LUZ_OSCURO);
@@ -86,7 +99,7 @@ bool servoValido() {
 }
 
 bool credencialesConfiguradas() {
-  return WIFI_SSID[0] && AWS_IOT_ENDPOINT[0] && AWS_IOT_THING_NAME[0] &&
+  return AWS_IOT_ENDPOINT[0] && AWS_IOT_THING_NAME[0] &&
          AWS_CA_PEM[0] && AWS_CLIENT_CERT_PEM[0] && AWS_CLIENT_KEY_PEM[0];
 }
 
@@ -209,6 +222,20 @@ void empezarCarga(TipoCarga tipo, uint64_t id) {
                 CargaRopa::minutosObjetivo(tipo));
 }
 
+// Con el portal abierto, el LED parpadea; al cerrarse vuelve a su estado. El
+// parpadeo no cambia led.estado(), asi que no se reporta como un cambio del LED.
+void indicarPortal(unsigned long ahora) {
+  static bool parpadeando = false;
+  if (!LED_INSTALADO) return;
+  if (red.portalAbierto()) {
+    parpadeando = true;
+    digitalWrite(PIN_LED, (ahora / PORTAL_PARPADEO_MS) % 2 ? HIGH : LOW);
+  } else if (parpadeando) {
+    parpadeando = false;
+    digitalWrite(PIN_LED, led.estado() == Luz::Encendida ? HIGH : LOW);
+  }
+}
+
 // Orden llegada por el Shadow (Alexa o Lambdas de la Nube).
 void atenderOrden(Posicion pedida, Origen quien, unsigned long ahora) {
   quien = LogicaEdge::resolverOrigen(quien, origen);
@@ -259,7 +286,7 @@ void calibrar(Condicion condicion, uint64_t id) {
 // Comandos de ensayo por monitor serie:
 // exponer | resguardar | auto | manual | led_on | led_off | ldr_oscuro |
 // ldr_claro | ldr_real | calibrar_seco | calibrar_mojado | tender_ligera |
-// tender_media | tender_pesada | estado | wifi_off | wifi_on.
+// tender_media | tender_pesada | estado | wifi_off | wifi_on | portal | olvidar_wifi.
 // Las ordenes se publican en desired (como Lambda) y vuelven como delta desde
 // AWS, de modo que el recorrido por la nube se conserva.
 bool wifiCortado = false;   // wifi_off: corte de red con el ESP32 encendido.
@@ -335,11 +362,15 @@ void atenderConsola(unsigned long ahora) {
     } else if (linea == "wifi_on" && integracion) {
       if (wifiCortado) {
         WiFi.setAutoReconnect(true);
-        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+        WiFi.begin(); // Red guardada por el portal.
         wifiCortado = false;
         esperandoWifi = true;
       }
       Serial.printf("[ENSAYO] wifi restableciendo ms=%lu\n", ahora);
+    } else if (linea == "portal") {
+      red.abrirAhora();
+    } else if (linea == "olvidar_wifi") {
+      red.olvidar();
     } else if (linea.length() > 0) {
       Serial.printf("[ENSAYO] comando desconocido: %s\n", linea.c_str());
     }
@@ -361,6 +392,14 @@ void setup() {
   operacion.iniciar();
   // Carga de ropa y secado acumulado: un reinicio no pierde el progreso.
   carga.iniciar();
+  {
+    Preferences memoria;
+    memoria.begin("sistema", false);
+    arranque = memoria.getUInt("arranques", 0) + 1;
+    memoria.putUInt("arranques", arranque);
+    memoria.end();
+  }
+  Serial.printf("[SISTEMA] arranque=%lu\n", static_cast<unsigned long>(arranque));
   // Seguridad: sin parametros validos, solo se leen valores ADC.
   // No se intenta AWS ni se da una orden al servo.
   integracion = calibracion.valida() && servoValido() && credencialesConfiguradas() &&
@@ -373,7 +412,7 @@ void setup() {
                  "manual | led_on | led_off | ldr_oscuro | ldr_claro | ldr_real | "
                  "calibrar_seco | calibrar_mojado | tender_ligera | tender_media | "
                  "tender_pesada | estado | "
-                 "wifi_off | wifi_on");
+                 "wifi_off | wifi_on | portal | olvidar_wifi");
 #endif
   if (!integracion) {
     Serial.println("[P4] Solo ADC. Completar calibracion y secretos locales para habilitar TLS y servo");
@@ -385,12 +424,13 @@ void setup() {
                 operacion.modo() == Modo::Manual ? "manual" : "automatico",
                 operacion.minutosReexponer());
 
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  // Red guardada por el portal; sin credenciales, el portal se abre en el loop.
+  const bool hayRed = red.iniciar(PORTAL_AP_CLAVE);
   configTime(0, 0, "pool.ntp.org");
 #ifdef MODO_ENSAYO_RNF
-  esperandoWifi = true;
+  esperandoWifi = hayRed;
+#else
+  (void)hayRed;
 #endif
   ultimoIntentoMqtt = millis() - REINTENTO_RED_MS;
 }
@@ -406,32 +446,18 @@ void loop() {
     apagarLedPorTiempo(ahora); // No necesita servo ni AWS.
   }
 
-  // Paso 1b: volver a asociarse si la red desaparecio. Sin esto, un corte real
-  // del punto de acceso deja la estacion en WL_IDLE_STATUS y el objeto no se
-  // recupera solo aunque la red vuelva (medido el 24-11: 2 min en estado=0).
-  static bool wifiCaido = false;
-  static unsigned long sinWifiDesde = 0;
+  // Paso 1b: red Wi-Fi y portal cautivo. PortalWifi vuelve a asociarse si la
+  // red desaparecio (sin esto, un corte real del punto de acceso deja la
+  // estacion en WL_IDLE_STATUS: medido el 24-11, 2 min en estado=0), abre el
+  // portal si hace falta y atiende sus paginas sin bloquear el loop.
 #ifdef MODO_ENSAYO_RNF
   const bool cortePedido = wifiCortado; // wifi_off: el corte es parte de la prueba.
 #else
   const bool cortePedido = false;
 #endif
-  if (integracion && !cortePedido) {
-    if (WiFi.status() != WL_CONNECTED) {
-      if (!wifiCaido) {
-        wifiCaido = true;
-        sinWifiDesde = ahora;
-      } else if (ahora - sinWifiDesde >= RECONEXION_WIFI_MS) {
-        sinWifiDesde = ahora;
-        Serial.printf("[RED] sin wifi: reintentando asociacion ms=%lu\n", ahora);
-        WiFi.disconnect();
-        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-      }
-    } else if (wifiCaido) {
-      wifiCaido = false;
-      Serial.printf("[RED] wifi reconectado ip=%s ms=%lu\n",
-                    WiFi.localIP().toString().c_str(), ahora);
-    }
+  if (integracion) {
+    red.procesar(ahora, cortePedido);
+    indicarPortal(ahora);
   }
 
   // Paso 2: iniciar MQTT una vez haya Wi-Fi y reloj correcto para TLS.
@@ -514,6 +540,7 @@ void loop() {
   telemetria.idCarga = carga.id();
   telemetria.estadoCarga = carga.estado();
   telemetria.progresoCarga = carga.progreso();
+  telemetria.arranque = arranque;
   shadow.reportar(ahora, telemetria, calibracion.estado());
   delay(1);
 }

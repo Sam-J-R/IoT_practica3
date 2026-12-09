@@ -2,8 +2,10 @@
 
 Disparadores (reglas de AWS IoT, ver aws/reglas/):
 - tendedero_lecturas: {"reported": {...}, "thingName": "...", "ts": <ms>}
-  -> una lectura (sk = "lectura#<fecha ISO>") con SOLO los datos de los sensores.
-     Se guarda una por mensaje publicado: asi se mide la integridad (RNF).
+  -> una lectura (sk = "lectura#<fecha ISO>") con SOLO los datos de los sensores
+     y la identificacion del mensaje (seq y arranque del ESP32).
+     Se guarda una por mensaje publicado: asi se mide la integridad (RNF),
+     cruzando cada seq publicado con su lectura.
 - tendedero_cambios: {"actual": {...}, "anterior": {...}, "thingName": "...", "ts": <ms>}
   -> un evento por cada cambio de posicion, agua, modo, LED, luz ambiente o
      estado de la carga de ropa (R6)
@@ -98,6 +100,10 @@ VALIDADORES = {
     "minutos_reexponer": lambda v: _entero(v, 15, 240, "minutos_reexponer"),
     "origen": lambda v: _opcion(v, ORIGENES, "origen"),
     "ts_dispositivo": lambda v: _entero(v, 1, 10**14, "ts_dispositivo"),
+    # Identificacion del mensaje: numero de reporte y de arranque del ESP32.
+    # Permiten cruzar uno a uno lo publicado con lo guardado (integridad).
+    "seq": lambda v: _entero(v, 1, 2**32 - 1, "seq"),
+    "arranque": lambda v: _entero(v, 1, 2**32 - 1, "arranque"),
     # Luz automatica (LDR + LED).
     "nivel_luz": lambda v: _entero(v, 0, 100, "nivel_luz"),
     "oscuro": lambda v: _booleano(v, "oscuro"),
@@ -109,8 +115,9 @@ VALIDADORES = {
 }
 
 
-# Campos de los sensores: lo unico que guarda una lectura.
-SENSORES = ("lectura_adc", "agua_detectada", "nivel_luz", "oscuro", "luz_simulada", "ts_dispositivo")
+# Campos de los sensores y la identificacion del mensaje: lo unico que guarda una lectura.
+SENSORES = ("lectura_adc", "agua_detectada", "nivel_luz", "oscuro", "luz_simulada", "ts_dispositivo",
+            "seq", "arranque")
 # Contexto que se guarda con cada evento de posicion: por que se movio.
 CONTEXTO_POSICION = ("agua_detectada", "oscuro")
 

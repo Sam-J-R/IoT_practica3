@@ -272,7 +272,7 @@ Solo hay que volver a subir código; no hay tablas, roles, reglas ni permisos nu
 
 1. **Lambda de Alexa:** generar el ZIP y subirlo como en el paso 5.
 2. **`tendedero_supervisor`:** pegar el `lambda_function.py` nuevo y **Deploy** (R2 ya no vuelve a exponer la ropa seca).
-3. **`tendedero_almacenamiento`:** pegar el `lambda_function.py` nuevo y **Deploy** (valida `reported.carga` y guarda los eventos de carga).
+3. **`tendedero_almacenamiento`:** pegar el `lambda_function.py` nuevo y **Deploy** (valida `reported.carga`, guarda los eventos de carga y, para el proyecto final, guarda `seq` y `arranque` en cada lectura). La regla `tendedero_lecturas` no cambia: ya entrega todo `state.reported`.
 4. **Alexa:** pegar el modelo nuevo y compilar ([ALEXA.md](ALEXA.md)).
 5. **ESP32:** cargar el firmware nuevo.
 

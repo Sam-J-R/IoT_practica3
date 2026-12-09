@@ -5,10 +5,14 @@ Integridad = reportes aceptados por AWS que tienen su lectura en DynamoDB / repo
 aceptados en la ventana. Los reportes aceptados salen del log de grabar_rnf.py (línea
 "[SHADOW] reported aceptado"); las lecturas, de DynamoDB o de un archivo exportado.
 
-Cada reporte se cruza uno a uno con una lectura: la hora del log (reloj de la PC) con
-ts_iot (hora en que la regla recibió el mensaje), en orden y con una tolerancia. Así una
-lectura de más no compensa un reporte perdido. Las lecturas sin reporte se listan con
-su causa probable (antes de abrir o después de cerrar el log).
+Cada reporte se cruza uno a uno con una lectura:
+- Por identificador (firmware del proyecto final): el log dice "reported aceptado seq=N"
+  y "[SISTEMA] arranque=M"; cada lectura guarda seq y arranque. Se buscan los mismos
+  pares (arranque, seq) y se listan los perdidos, los duplicados y las lecturas de más,
+  con su causa.
+- Por hora (logs anteriores, sin seq): la hora del log (reloj de la PC) con ts_iot (hora
+  en que la regla recibió el mensaje), en orden y con una tolerancia.
+En los dos casos una lectura de más no compensa un reporte perdido.
 
 Latencia = ts_guardado - ts_dispositivo (si el ESP32 lo envía) o - ts_iot (hora en
 que la regla recibió el mensaje). El script indica cuál usó.
@@ -31,11 +35,14 @@ Ejemplos:
 import argparse
 import csv
 import json
+import re
 import statistics
 import sys
 from datetime import datetime, timezone
 
 ACEPTADO = "[SHADOW] reported aceptado"
+ACEPTADO_SEQ = re.compile(r"\[SHADOW\] reported aceptado seq=(\d+)")
+ARRANQUE = re.compile(r"\[SISTEMA\] arranque=(\d+)")
 
 
 def leer_log(ruta):
@@ -127,6 +134,71 @@ def emparejar(aceptados, horas, tolerancia):
     return pares, sin_lectura + rep[i:], sin_reporte + lec[j:]
 
 
+def aceptados_con_id(log, t0, t1):
+    """(arranque, seq) de cada "reported aceptado seq=N" de la ventana.
+
+    El arranque sale de la última línea "[SISTEMA] arranque=M" anterior; si el log
+    empezó con el ESP32 ya encendido, queda en None.
+    """
+    arranque, ids = None, []
+    for t, dato in log:
+        m = ARRANQUE.search(dato)
+        if m:
+            arranque = int(m.group(1))
+            continue
+        m = ACEPTADO_SEQ.search(dato)
+        if m and t0 <= t <= t1:
+            ids.append((arranque, int(m.group(1))))
+    return ids
+
+
+def _id(item):
+    try:
+        return int(float(item["arranque"])), int(float(item["seq"]))
+    except (KeyError, ValueError):
+        return None
+
+
+def integridad_por_id(aceptados, lecturas):
+    """Cruza los reportes aceptados con las lecturas por (arranque, seq).
+
+    Devuelve un dict con los conjuntos y avisos, o None si no se puede (sin arranque
+    en el log y lecturas de más de un arranque).
+    """
+    avisos = []
+    ids_lecturas = [i for i in map(_id, lecturas) if i]
+    arranques = {a for a, _ in ids_lecturas}
+    if any(a is None for a, _ in aceptados):
+        if len(arranques) != 1:
+            return None
+        unico = next(iter(arranques))
+        avisos.append(f"El log no tiene la línea de arranque: se usa el arranque {unico} de las lecturas.")
+        aceptados = [(unico if a is None else a, s) for a, s in aceptados]
+    sin_seq = len(lecturas) - len(ids_lecturas)
+    if sin_seq:
+        avisos.append(f"{sin_seq} lecturas sin seq en la ventana (firmware anterior): no se cruzan.")
+    conteo = {}
+    for i in ids_lecturas:
+        conteo[i] = conteo.get(i, 0) + 1
+    esperados = set(aceptados)
+    guardados = set(conteo)
+    rango = {}
+    for a, s in esperados:
+        lo, hi = rango.get(a, (s, s))
+        rango[a] = (min(lo, s), max(hi, s))
+    de_mas = []
+    for a, s in sorted(guardados - esperados):
+        lo, hi = rango.get(a, (None, None))
+        if lo is None or s < lo or s > hi:
+            causa = "fuera de la ventana del log"
+        else:
+            causa = "AWS lo guardó pero el log no tiene su 'reported aceptado'"
+        de_mas.append(((a, s), causa))
+    return {"emparejados": esperados & guardados, "sin_lectura": sorted(esperados - guardados),
+            "duplicados": sorted(i for i, n in conteo.items() if n > 1), "de_mas": de_mas,
+            "avisos": avisos, "aceptados": len(esperados)}
+
+
 def resumen(valores):
     v = sorted(valores)
     p95 = v[min(len(v) - 1, int(round(0.95 * (len(v) - 1))))]
@@ -171,7 +243,28 @@ def main(argv=None):
     print(f"Reportes aceptados por AWS (log): {len(aceptados)}")
     print(f"Lecturas en DynamoDB:             {len(lecturas)}")
     ok = True
-    if aceptados:
+    con_id = aceptados_con_id(log, t0, t1)
+    cruce = integridad_por_id(con_id, lecturas) if con_id else None
+    if con_id and cruce is None:
+        print("AVISO: el log no tiene la línea [SISTEMA] arranque y hay lecturas de varios "
+              "arranques; se cruza por hora.")
+    if cruce:
+        n = cruce["aceptados"]
+        print(f"Emparejados por (arranque, seq):  {len(cruce['emparejados'])} de {n} reportes")
+        integridad = 100.0 * len(cruce["emparejados"]) / n
+        cumple = integridad >= a.objetivo_integridad
+        ok &= cumple
+        print(f"Integridad: {integridad:.2f} % (objetivo >= {a.objetivo_integridad} %) -> "
+              f"{'CUMPLE' if cumple else 'NO CUMPLE'}")
+        for arranque, seq in cruce["sin_lectura"]:
+            print(f"  Reporte sin lectura: arranque={arranque} seq={seq}")
+        for arranque, seq in cruce["duplicados"]:
+            print(f"  AVISO: lectura duplicada: arranque={arranque} seq={seq}")
+        for (arranque, seq), causa in cruce["de_mas"]:
+            print(f"  Lectura sin reporte en el log: arranque={arranque} seq={seq} ({causa})")
+        for aviso in cruce["avisos"]:
+            print(f"  AVISO: {aviso}")
+    elif aceptados:
         pares, sin_lectura, sin_reporte = emparejar(aceptados, [hora_lectura(i) for i in lecturas],
                                                     a.tolerancia)
         print(f"Emparejados uno a uno:            {len(pares)} de {len(aceptados)} reportes "

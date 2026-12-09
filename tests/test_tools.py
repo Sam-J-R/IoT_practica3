@@ -93,6 +93,43 @@ class ToolsTests(unittest.TestCase):
         self.assertIn("después de cerrar el log", out)
         self.assertEqual(codigo, 1)
 
+    def test_integridad_por_seq(self):
+        log = self.dir / "log.csv"
+        filas = [("serie", T0, "[SISTEMA] arranque=4")]
+        filas += [("serie", T0 + 60 * i, f"[SHADOW] reported aceptado seq={i} ms=1") for i in range(1, 11)]
+        escribir_log(log, filas)
+        # Falta la 5; la 7 esta dos veces; la 11 llego despues de cerrar el log; la 3 de
+        # otro arranque no cuenta. Las horas no importan para el cruce.
+        ids = [(4, s) for s in range(1, 11) if s != 5] + [(4, 7), (4, 11), (3, 3)]
+        items = [{"sk": {"S": "lectura#" + iso(T0 + 1 + k)}, "seq": {"N": str(s)},
+                  "arranque": {"N": str(a)}, "ts_iot": {"N": str(int((T0 + 1 + k) * 1000))},
+                  "ts_guardado": {"N": str(int((T0 + 1 + k) * 1000) + 200)}}
+                 for k, (a, s) in enumerate(ids)]
+        (self.dir / "items.json").write_text(json.dumps({"Items": items}))
+        codigo, out = correr(medir_almacenamiento.main,
+                             ["--log", str(log), "--items", str(self.dir / "items.json")])
+        self.assertIn("Emparejados por (arranque, seq):  9 de 10", out)
+        self.assertIn("Integridad: 90.00 %", out)
+        self.assertIn("Reporte sin lectura: arranque=4 seq=5", out)
+        self.assertIn("lectura duplicada: arranque=4 seq=7", out)
+        self.assertIn("arranque=4 seq=11 (fuera de la ventana del log)", out)
+        self.assertIn("arranque=3 seq=3 (fuera de la ventana del log)", out)
+        self.assertEqual(codigo, 1)
+
+    def test_seq_sin_linea_de_arranque_usa_el_de_las_lecturas(self):
+        log = self.dir / "log.csv"
+        escribir_log(log, [("serie", T0 + 60 * i, f"[SHADOW] reported aceptado seq={i + 40} ms=1")
+                           for i in range(1, 6)])
+        items = [{"sk": {"S": "lectura#" + iso(T0 + 60 * i)}, "seq": {"N": str(i + 40)},
+                  "arranque": {"N": "2"}, "ts_iot": {"N": str(int((T0 + 60 * i) * 1000))},
+                  "ts_guardado": {"N": str(int((T0 + 60 * i) * 1000) + 200)}} for i in range(1, 6)]
+        (self.dir / "items.json").write_text(json.dumps({"Items": items}))
+        codigo, out = correr(medir_almacenamiento.main,
+                             ["--log", str(log), "--items", str(self.dir / "items.json")])
+        self.assertIn("Integridad: 100.00 %", out)
+        self.assertIn("se usa el arranque 2", out)
+        self.assertEqual(codigo, 0, out)
+
     def test_integridad_insuficiente_devuelve_error(self):
         log = self.dir / "log.csv"
         escribir_log(log, [("serie", T0 + i, "[SHADOW] reported aceptado ms=1") for i in range(10)])

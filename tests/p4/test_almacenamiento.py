@@ -132,6 +132,25 @@ class AlmacenamientoTests(unittest.TestCase):
         self.assertIn("descartado", resultado)
         self.assertEqual(self.tabla.items, [])
 
+    def test_lectura_guarda_seq_y_arranque(self):
+        # Integridad por identificador: cada lectura dice que reporte del ESP32 es.
+        self.handler(self.lectura(seq=41, arranque=3), None)
+        item, = self.tabla.items
+        self.assertEqual((int(item["seq"]), int(item["arranque"])), (41, 3))
+
+    def test_seq_invalido_descarta_el_mensaje(self):
+        for valor in (0, -1, "41", 2**32, True):
+            self.tabla.items.clear()
+            resultado = self.handler(self.lectura(seq=valor, arranque=1), None)
+            self.assertIn("descartado", resultado, valor)
+            self.assertEqual(self.tabla.items, [], valor)
+
+    def test_seq_no_genera_eventos(self):
+        self.handler({"actual": {"posicion": "expuesto", "seq": 2, "arranque": 1},
+                      "anterior": {"posicion": "expuesto", "seq": 1, "arranque": 1},
+                      "thingName": "tendedero-uno", "ts": AHORA_MS}, None)
+        self.assertEqual(self.tabla.items, [])
+
     def test_lectura_no_guarda_la_carga(self):
         self.handler(self.lectura(carga={"tipo": "ligera", "id": 1, "estado": "secando", "progreso": 10}), None)
         self.assertNotIn("carga", self.tabla.items[0])

@@ -232,6 +232,40 @@ static void carga_de_ropa() {
   CHECK(!publicado(BASE + "/update", "carga"), "sin carga declarada no se reporta el bloque");
 }
 
+// Integridad por identificador: cada reporte lleva su numero (seq, el mismo
+// del clientToken) y el numero de arranque.
+static void seq_y_arranque() {
+  EstadoCalibracion cal; cal.umbralSeco = 200; cal.umbralAgua = 600; cal.revision = 3;
+  Telemetria t;
+  t.lecturaAdc = 120; t.agua = 0; t.posicion = Posicion::Expuesto; t.arranque = 7;
+  __publicados.clear();
+  reloj += 70000;
+  shadow.reportar(reloj, t, cal);
+  std::string datos, token;
+  for (const auto& p : __publicados) {
+    const auto i = p.datos.find("clientToken\":\"");
+    if (i != std::string::npos) {
+      datos = p.datos;
+      token = p.datos.substr(i + 14, p.datos.find('"', i + 14) - i - 14);
+    }
+  }
+  const std::string seq = token.substr(token.find('-') + 1);
+  CHECK(!seq.empty() && datos.find("\"seq\":" + seq + ",\"arranque\":7") != std::string::npos,
+        "reported lleva seq (= numero del clientToken) y arranque");
+  __mensaje(BASE + "/update/accepted", "{\"clientToken\":\"" + token + "\"}");
+  atender();
+  __publicados.clear();
+  reloj += 70000;
+  shadow.reportar(reloj, t, cal);
+  const std::string siguiente = "\"seq\":" + std::to_string(std::stoul(seq) + 1) + ",";
+  CHECK(publicado(BASE + "/update", siguiente), "el reporte siguiente lleva seq + 1");
+  __publicados.clear();
+  Telemetria diagnostico;
+  reloj += 70000;
+  shadow.reportar(reloj, diagnostico, cal);
+  CHECK(!publicado(BASE + "/update", "\"seq\""), "sin arranque (diagnostico) no se envia seq");
+}
+
 int main() {
   get_entrega_orden_y_configuracion();
   delta_sin_origen_y_solo_modo();
@@ -241,6 +275,7 @@ int main() {
   calibracion_incompleta_sigue_pidiendo_get();
   luz_automatica();
   carga_de_ropa();
+  seq_y_arranque();
   std::printf("%d/%d pasan\n", total - fallas, total);
   return fallas ? 1 : 0;
 }

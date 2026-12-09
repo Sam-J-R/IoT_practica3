@@ -27,6 +27,10 @@ struct Telemetria {
   uint64_t idCarga = 0;
   EstadoCarga estadoCarga = EstadoCarga::SinCarga;
   int progresoCarga = 0; // 0..100 % del secado estimado.
+  // Numero de arranque (NVS). Con el numero de reporte (seq), que pone
+  // ClienteShadow, identifica cada mensaje para medir la integridad uno a uno.
+  // 0 = no se reporta (perfiles de diagnostico).
+  uint32_t arranque = 0;
 };
 
 // Puente entre ESP32 y AWS IoT Core.

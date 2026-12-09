@@ -11,6 +11,13 @@
 #include "secrets.example.h"
 #endif
 
+// Perfil de diagnostico: no tiene portal cautivo, asi que toma la red de
+// secrets.h. El programa del tendedero la configura con el portal (RF16).
+#ifndef WIFI_SSID
+#define WIFI_SSID ""
+#define WIFI_PASSWORD ""
+#endif
+
 namespace {
 constexpr unsigned long REINTENTO_INICIO_MQTT_MS = 10000;
 constexpr time_t RELOJ_MINIMO = 1704067200;

@@ -1,7 +1,7 @@
 """Compila y ejecuta en la PC las pruebas de la logica del firmware (g++).
 
 No reemplaza la prueba en el ESP32: solo cubre CalibracionSensor.h, SensorAgua.h,
-LogicaEdge.h y ConfiguracionOperacion.h, que no dependen del hardware, y
+LogicaEdge.h, LogicaRed.h y ConfiguracionOperacion.h, que no dependen del hardware, y
 ClienteShadow.cpp con MQTT, cola y cJSON simulados (tests/firmware_host/esp). Se omite si no hay g++ (en Windows: instalar MSYS2
 o correrla en GitHub Actions).
 """
@@ -36,6 +36,10 @@ class FirmwareHostTests(unittest.TestCase):
 
     def test_logica_edge_y_modo(self):
         self.compilar_y_correr("test_logica_edge")
+
+    def test_logica_red_y_portal(self):
+        """RF16: reintentos de la red guardada, apertura y cierre del portal y boton BOOT."""
+        self.compilar_y_correr("test_logica_red")
 
     def test_cliente_shadow_real(self):
         """Compila firmware/src/ClienteShadow.cpp con MQTT y cJSON simulados."""
