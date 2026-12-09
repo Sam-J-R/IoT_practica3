@@ -12,22 +12,22 @@
 //   a los reinicios. Ya no se compilan en el firmware.
 // - El portal es NO bloqueante: el loop sigue leyendo sensores y aplicando
 //   R1, R5 y R6 mientras esta abierto.
-// - Se abre sin credenciales, tras PORTAL_ESPERA_SIN_RED_MS sin red o al
-//   mantener el boton BOOT (GPIO 0) PORTAL_BOTON_MS con el programa en marcha.
-//   Al encender NO hay que presionarlo: GPIO 0 en bajo al reiniciar pone el
-//   ESP32 en modo de descarga.
+// - Se abre sin credenciales, tras PORTAL_ESPERA_SIN_RED_MS sin red, con el
+//   pulsador (PIN_BOTON_PORTAL) presionado al encender, o al mantenerlo
+//   PORTAL_BOTON_MS con el programa en marcha.
 // - El menu del portal solo deja configurar el Wi-Fi: se quitan la
 //   actualizacion de firmware (OTA), el borrado y la informacion del equipo.
 // Las decisiones (cuando reintentar, abrir o cerrar) estan en LogicaRed.
 class PortalWifi {
 public:
   PortalWifi()
-      : logica_(RECONEXION_WIFI_MS, PORTAL_ESPERA_SIN_RED_MS, PORTAL_DURACION_MS, PORTAL_BOTON_MS,
-                PORTAL_IGNORAR_BOTON_MS) {}
+      : logica_(RECONEXION_WIFI_MS, PORTAL_ESPERA_SIN_RED_MS, PORTAL_DURACION_MS, PORTAL_BOTON_MS) {}
 
   // Llamar una vez en setup(). Devuelve true si habia credenciales guardadas.
   bool iniciar(const char* claveAp) {
     pinMode(PIN_BOTON_PORTAL, INPUT_PULLUP);
+    alEncender_ = presionadoAlEncender();
+    if (alEncender_) Serial.printf("[RED] pulsador presionado al encender ms=%lu\n", millis());
     uint64_t mac = ESP.getEfuseMac();
     snprintf(nombreAp_, sizeof(nombreAp_), "Tendedero-%04X",
              static_cast<unsigned>((mac >> 32) & 0xFFFF));
@@ -78,6 +78,8 @@ public:
     e.portalActivo = wm_.getConfigPortalActive();
     e.clientesPortal = e.portalActivo ? WiFi.softAPgetStationNum() : 0;
     e.botonPresionado = digitalRead(PIN_BOTON_PORTAL) == LOW;
+    e.botonAlEncender = alEncender_;
+    alEncender_ = false;
     e.cortePedido = cortePedido;
 
     switch (logica_.decidir(e)) {
@@ -115,6 +117,18 @@ public:
   }
 
 private:
+  // El pulsador debe leerse presionado durante PORTAL_BOTON_ENCENDIDO_MS
+  // seguidos: un rebote o ruido al encender no abre el portal.
+  static bool presionadoAlEncender() {
+    delay(5); // Deja que el pull-up cargue la linea.
+    const unsigned long inicio = millis();
+    while (millis() - inicio < PORTAL_BOTON_ENCENDIDO_MS) {
+      if (digitalRead(PIN_BOTON_PORTAL) != LOW) return false;
+      delay(5);
+    }
+    return true;
+  }
+
   void abrir(unsigned long ahora) {
     // Con el portal abierto no se reintenta sola la red (una estacion buscando
     // la red deja el punto de acceso sin responder); LogicaRed pide los
@@ -137,4 +151,5 @@ private:
   const char* claveAp_ = nullptr;
   bool credenciales_ = false;
   bool conectado_ = false;
+  bool alEncender_ = false;
 };

@@ -48,11 +48,13 @@ constexpr unsigned long LED_APAGADO_AUTOMATICO_MS = 600000;
 // se pide la asociacion otra vez.
 constexpr unsigned long RECONEXION_WIFI_MS = 20000;
 // Portal cautivo para configurar el Wi-Fi (RF16, PortalWifi.h y LogicaRed.h).
-// Boton BOOT de la placa: se mantiene con el programa en marcha, nunca al
-// encender (GPIO 0 en bajo al reiniciar pone el ESP32 en modo de descarga).
-constexpr int PIN_BOTON_PORTAL = 0;
-constexpr unsigned long PORTAL_BOTON_MS = 3000;          // Mantenerlo 3 s abre el portal.
-constexpr unsigned long PORTAL_IGNORAR_BOTON_MS = 2000;  // Tras arrancar no se lee.
+// Pulsador externo de 2 patas entre GPIO 33 y GND, con el pull-up interno
+// (sin resistencia). GPIO 33 no interviene en el arranque del ESP32.
+// Presionado al encender abre el portal; mantenido 3 s con el programa en
+// marcha, tambien.
+constexpr int PIN_BOTON_PORTAL = 33;
+constexpr unsigned long PORTAL_BOTON_MS = 3000;            // Mantenerlo 3 s abre el portal.
+constexpr unsigned long PORTAL_BOTON_ENCENDIDO_MS = 50;    // Presionado al encender: antirrebote.
 // Con red guardada pero sin conexion, el portal se abre tras este tiempo. Un
 // corte breve del router (reconexion medida en la P4: 6-7 s) no lo abre.
 constexpr unsigned long PORTAL_ESPERA_SIN_RED_MS = 60000;

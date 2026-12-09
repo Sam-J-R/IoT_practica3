@@ -11,8 +11,8 @@ using A = LogicaRed::Accion;
 using M = LogicaRed::Motivo;
 
 // Mismos valores que config.h: reintento 20 s, portal tras 60 s sin red,
-// portal abierto 180 s, boton 3 s, boton ignorado los primeros 2 s.
-static LogicaRed nueva() { return LogicaRed(20000, 60000, 180000, 3000, 2000); }
+// portal abierto 180 s, boton 3 s.
+static LogicaRed nueva() { return LogicaRed(20000, 60000, 180000, 3000); }
 
 static LogicaRed::Entrada en(unsigned long ahora, bool credenciales, bool conectado,
                              bool portal = false, int clientes = 0, bool boton = false,
@@ -77,7 +77,6 @@ static void portal_vence() {
 
 static void boton() {
   LogicaRed r = nueva();
-  CHECK(r.decidir(en(500, true, true, false, 0, true)) == A::Nada, "boton ignorado al arrancar");
   CHECK(r.decidir(en(2500, true, true, false, 0, true)) == A::Nada, "boton recien presionado");
   CHECK(r.decidir(en(5000, true, true, false, 0, true)) == A::Nada, "2,5 s: todavia no");
   CHECK(r.decidir(en(5500, true, true, false, 0, true)) == A::AbrirPortal,
@@ -95,6 +94,26 @@ static void boton() {
   CHECK(corto.decidir(en(5100, true, true, false, 0, false)) == A::Nada, "soltado antes de 3 s");
   CHECK(corto.decidir(en(6200, true, true, false, 0, true)) == A::Nada,
         "volver a presionar reinicia la cuenta");
+}
+
+static void boton_al_encender() {
+  LogicaRed r = nueva();
+  LogicaRed::Entrada e = en(300, true, false, false, 0, true);
+  e.botonAlEncender = true;
+  CHECK(r.decidir(e) == A::AbrirPortal, "presionado al encender: abre el portal enseguida");
+  CHECK(r.motivo() == M::BotonAlEncender, "motivo boton_al_encender");
+  CHECK(LogicaRed::nombre(M::BotonAlEncender)[0] == 'b', "nombre del motivo para el log");
+  CHECK(r.decidir(en(3500, true, false, true, 0, true)) == A::Nada,
+        "seguir presionandolo 3 s no lo cuenta otra vez");
+  CHECK(r.decidir(en(4000, true, true, true, 0, false)) == A::Nada,
+        "abierto por el pulsador: no se cierra porque la red responda");
+  CHECK(r.decidir(en(180300, true, true, true)) == A::CerrarPortal, "vence a los 180 s sin nadie");
+
+  LogicaRed sin_red = nueva();
+  LogicaRed::Entrada s = en(300, false, false, false, 0, true);
+  s.botonAlEncender = true;
+  CHECK(sin_red.decidir(s) == A::AbrirPortal, "sin credenciales y pulsador al encender: abre");
+  CHECK(sin_red.motivo() == M::BotonAlEncender, "el motivo es el pulsador");
 }
 
 static void corte_de_ensayo() {
@@ -116,6 +135,7 @@ int main() {
   la_red_vuelve_con_alguien_en_el_portal();
   portal_vence();
   boton();
+  boton_al_encender();
   corte_de_ensayo();
   std::printf("%d/%d pasan\n", total - fallas, total);
   return fallas ? 1 : 0;

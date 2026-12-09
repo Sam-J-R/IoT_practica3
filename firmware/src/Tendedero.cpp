@@ -31,8 +31,9 @@
 // 8. Publica sensores, posicion ESTIMADA, LED, modo, origen, secado y umbrales en reported,
 //    con un numero de reporte (seq) y de arranque para medir la integridad.
 // 9. La red Wi-Fi se configura con un portal cautivo (PortalWifi, RF16): se
-//    abre sin credenciales, si la red guardada no responde o al mantener el
-//    boton BOOT 3 s. No bloquea: R1, R5 y R6 siguen funcionando.
+//    abre sin credenciales, si la red guardada no responde, con el pulsador
+//    de GPIO 33 presionado al encender o mantenido 3 s. No bloquea: R1, R5 y
+//    R6 siguen funcionando.
 
 #if __has_include("calibracion_local.h")
 #include "calibracion_local.h"

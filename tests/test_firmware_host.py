@@ -38,7 +38,7 @@ class FirmwareHostTests(unittest.TestCase):
         self.compilar_y_correr("test_logica_edge")
 
     def test_logica_red_y_portal(self):
-        """RF16: reintentos de la red guardada, apertura y cierre del portal y boton BOOT."""
+        """RF16: reintentos de la red guardada, apertura y cierre del portal y pulsador del portal (al encender y mantenido)."""
         self.compilar_y_correr("test_logica_red")
 
     def test_cliente_shadow_real(self):

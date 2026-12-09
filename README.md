@@ -39,7 +39,7 @@ Antes de la integración, copiar y completar localmente `firmware/include/secret
 
 El Wi-Fi ya no se compila en el firmware: se configura con un portal cautivo (WiFiManager) y el ESP32 lo guarda en su memoria.
 
-1. Si el tendedero no tiene una red guardada, o la red guardada no responde durante 60 s, abre un punto de acceso `Tendedero-XXXX` y el LED parpadea. Para abrirlo a propósito: **encender, esperar a que arranque y mantener el botón BOOT 3 s**. No presionar BOOT al encender: el ESP32 entraría en modo de descarga.
+1. Si el tendedero no tiene una red guardada, o la red guardada no responde durante 60 s, abre un punto de acceso `Tendedero-XXXX` y el LED parpadea. Para abrirlo a propósito: **mantener presionado el pulsador «Configurar Wi-Fi» (GPIO 33) al encender**, o mantenerlo 3 s con el tendedero ya en marcha. Conexión del pulsador: [hardware/CONEXIONES_FINAL.md](hardware/CONEXIONES_FINAL.md).
 2. Conectarse desde el celular a `Tendedero-XXXX` con la clave de la etiqueta (`PORTAL_AP_CLAVE` en `secrets.h`; si no se define, `tendedero`). El celular abre el portal solo; si no, ir a `http://192.168.4.1`.
 3. Elegir **Configure WiFi**, la red y su contraseña, y guardar. El ESP32 se conecta y cierra el portal; en el monitor serie aparece `[RED] credenciales guardadas`.
 
@@ -53,7 +53,7 @@ pio run -d firmware -e tendedero_shadow -t upload
 pio device monitor -d firmware -b 115200
 ```
 
-Conexiones y procedimiento reproducible: [hardware/CONEXIONES.md](hardware/CONEXIONES.md) y [hardware/ENSAYO_BANCO.md](hardware/ENSAYO_BANCO.md). [Esquema del circuito](hardware/circuito.svg) y [foto del montaje](referencias/montaje.jpg). El servo se alimenta desde VIN (5 V del USB) con GND común; no desde un GPIO ni desde 3V3.
+Conexiones y procedimiento reproducible: [hardware/CONEXIONES.md](hardware/CONEXIONES.md), [CONEXIONES_P4.md](hardware/CONEXIONES_P4.md) (LDR y LED), [CONEXIONES_FINAL.md](hardware/CONEXIONES_FINAL.md) (pulsador del portal) y [hardware/ENSAYO_BANCO.md](hardware/ENSAYO_BANCO.md). [Esquema del circuito](hardware/circuito.svg) y [foto del montaje](referencias/montaje.jpg). El servo se alimenta desde VIN (5 V del USB) con GND común; no desde un GPIO ni desde 3V3.
 
 ## Backend y Skill
 

@@ -9,15 +9,16 @@
 //   reintentoMs (correccion de WL_IDLE_STATUS de la P4). Si sigue sin red
 //   tras esperaPortalMs, abre el portal y sigue reintentando mientras nadie
 //   este conectado al portal (no cortar al usuario que esta configurando).
-// - Boton BOOT mantenido botonMs: abre el portal aunque haya conexion.
-//   Se ignora los primeros ignorarBotonMs tras arrancar.
+// - Pulsador externo (GPIO 33): presionado al encender, abre el portal en
+//   cuanto arranca; mantenido botonMs con el programa en marcha, tambien.
+//   Abre el portal aunque haya conexion.
 // - El portal se cierra solo tras duracionPortalMs sin nadie conectado, o
 //   cuando la red guardada vuelve (si se abrio por falta de red).
 // - Corte pedido en un ensayo (wifi_off): no reintenta ni abre el portal.
 class LogicaRed {
 public:
   enum class Accion { Nada, Reasociar, AbrirPortal, CerrarPortal };
-  enum class Motivo { Ninguno, SinCredenciales, RedNoDisponible, Boton };
+  enum class Motivo { Ninguno, SinCredenciales, RedNoDisponible, Boton, BotonAlEncender };
 
   struct Entrada {
     unsigned long ahora = 0;
@@ -26,17 +27,23 @@ public:
     bool portalActivo = false;
     int clientesPortal = 0;   // Dispositivos conectados al punto de acceso del portal.
     bool botonPresionado = false;
+    bool botonAlEncender = false; // Estaba presionado al encender (se pasa una sola vez).
     bool cortePedido = false; // Solo perfil de ensayo (wifi_off).
   };
 
   LogicaRed(unsigned long reintentoMs, unsigned long esperaPortalMs,
-            unsigned long duracionPortalMs, unsigned long botonMs, unsigned long ignorarBotonMs)
+            unsigned long duracionPortalMs, unsigned long botonMs)
       : reintentoMs_(reintentoMs), esperaPortalMs_(esperaPortalMs),
-        duracionPortalMs_(duracionPortalMs), botonMs_(botonMs), ignorarBotonMs_(ignorarBotonMs) {}
+        duracionPortalMs_(duracionPortalMs), botonMs_(botonMs) {}
 
   Accion decidir(const Entrada& e) {
     if (!e.portalActivo) motivo_ = Motivo::Ninguno;
 
+    if (e.botonAlEncender && !e.portalActivo) {
+      // La misma pulsacion no vuelve a contar como "mantenido 3 s".
+      botonActivo_ = botonUsado_ = true;
+      return abrir(e, Motivo::BotonAlEncender);
+    }
     if (botonMantenido(e) && !e.portalActivo) return abrir(e, Motivo::Boton);
 
     const bool vencido = e.portalActivo && motivo_ != Motivo::SinCredenciales &&
@@ -89,6 +96,7 @@ public:
       case Motivo::SinCredenciales: return "sin_credenciales";
       case Motivo::RedNoDisponible: return "red_no_disponible";
       case Motivo::Boton: return "boton";
+      case Motivo::BotonAlEncender: return "boton_al_encender";
       default: return "ninguno";
     }
   }
@@ -96,7 +104,7 @@ public:
 private:
   // true una sola vez por pulsacion, al cumplir botonMs.
   bool botonMantenido(const Entrada& e) {
-    if (!e.botonPresionado || e.ahora < ignorarBotonMs_) {
+    if (!e.botonPresionado) {
       botonActivo_ = false;
       botonUsado_ = false;
       return false;
@@ -120,7 +128,6 @@ private:
   unsigned long esperaPortalMs_;
   unsigned long duracionPortalMs_;
   unsigned long botonMs_;
-  unsigned long ignorarBotonMs_;
   Motivo motivo_ = Motivo::Ninguno;
   unsigned long portalDesde_ = 0;
   bool sinConexion_ = false;
