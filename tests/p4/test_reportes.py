@@ -171,6 +171,50 @@ class ReportesTests(unittest.TestCase):
         self.assertIn("bajo el techo", self.m["recomendacion_secado"](actual, {}, 0))
         self.assertIn("tendí toallas", self.m["recomendacion_secado"](None, {}, 0))
 
+    def test_estimacion_salta_la_noche(self):
+        # Sin lecturas: horario de respaldo 06:30-18:45 con la luz de ahora.
+        reported = {"posicion": "expuesto", "agua_detectada": False, "oscuro": False, "nivel_luz": 100,
+                    "carga": {"tipo": "pesada", "id": 9, "estado": "secando", "progreso": 20}}
+        actual = self.m["carga_actual"](reported, [], t(16))
+        # Faltan 240 min de sol pleno; hoy quedan 165 (16:00-18:45) -> 75 min manana desde las 06:30.
+        self.assertEqual((actual["diaEstimado"], actual["horaEstimada"]), ("mañana", "07:45"))
+        self.assertTrue(actual["estimacionAproximada"])
+        frase = self.m["frase_carga"](actual)
+        self.assertIn("hoy ya no alcanza", frase)
+        self.assertIn("mañana cerca de las 07:45", frase)
+        self.assertIn("4 h de sol pleno", frase)
+
+    def test_de_noche_estima_desde_la_manana(self):
+        reported = {"posicion": "resguardado", "agua_detectada": False, "oscuro": True, "nivel_luz": 2,
+                    "carga": {"tipo": "ligera", "id": 9, "estado": "secando", "progreso": 50}}
+        actual = self.m["carga_actual"](reported, [], t(22))
+        self.assertFalse(actual["avanza"])
+        self.assertEqual(actual["motivo"], "es de noche")
+        # 45 min de sol pleno con la luz de respaldo (70 %, tasa 0,79) = 57 min desde las 06:30.
+        self.assertEqual((actual["diaEstimado"], actual["horaEstimada"]), ("mañana", "07:26"))
+        self.assertIn("no avanza porque es de noche", self.m["frase_carga"](actual))
+        # Con lluvia no se sabe cuando vuelve a salir: sin hora.
+        reported.update(agua_detectada=True, oscuro=False, posicion="resguardado")
+        self.assertIsNone(self.m["carga_actual"](reported, [], t(12))["horaEstimada"])
+
+    def test_estimacion_con_la_luz_tipica(self):
+        # Perfil del dia simulado: a la tarde la luz baja, asi que tarda mas que con la luz de ahora.
+        perfil = self.m["perfil_luz"](dia_simulado())
+        reported = {"posicion": "expuesto", "agua_detectada": False, "oscuro": False, "nivel_luz": 90,
+                    "carga": {"tipo": "media", "id": 9, "estado": "secando", "progreso": 50}}
+        actual = self.m["carga_actual"](reported, [], t(13), perfil)
+        self.assertEqual(actual["diaEstimado"], "hoy")
+        self.assertGreater(actual["horaEstimada"], "14:40", "90 min a la luz de ahora darian 14:40")
+        self.assertLess(actual["horaEstimada"], "19:00")
+        # Las horas sin lecturas (antes de las 6) se completan con el horario de respaldo.
+        self.assertTrue(actual["estimacionAproximada"])
+
+    def test_reporte_usa_7_dias_de_luz_aunque_el_filtro_sea_otro(self):
+        consultas = self.aws.table(HIST).queries
+        self.dia()
+        lecturas = [q for q in consultas if "lectura#" in str(q["KeyConditionExpression"].partes[1].valores)]
+        self.assertEqual(len(lecturas), 2, "el periodo pedido y los ultimos 7 dias para la luz tipica")
+
     # ------------------------------------------------------------ B. mejor momento
 
     def test_mejor_momento(self):

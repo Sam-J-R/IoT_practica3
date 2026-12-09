@@ -367,6 +367,8 @@ Datos sin conexión: el ESP32 no acumula lecturas mientras está desconectado, a
 | `GET ?thing=X&desde=AAAA-MM-DD&hasta=AAAA-MM-DD` | `{thing, desde, hasta, generado, datos: {lecturas, eventos, alertas}, secado, momento, proteccion, equipo}`. Cada reporte trae su `recomendacion` en texto. |
 | Token incorrecto, fechas inválidas o rango de más de 31 días, tendedero que no existe, método distinto de GET | 401, 400, 404 y 405 con `{error}` |
 
+**Hora estimada de secado (reporte A).** Igual que el ESP32, solo cuenta el tiempo de día: avanza en pasos de 5 min con la luz típica de cada hora (promedio de `nivel_luz` de los últimos 7 días, aunque el filtro sea otro) y salta la noche. Si hoy no alcanza, da la hora de mañana. Las horas sin lecturas usan un horario de respaldo (`AMANECER_LOCAL` 06:30, `ANOCHECER_LOCAL` 18:45) y la respuesta se marca como aproximada. Con lluvia o bajo el techo de día no da hora, porque no se sabe cuándo vuelve a salir. No prevé lluvia futura, que en el ESP32 reduce la dosis a la mitad.
+
 Las fechas son días en hora de Bolivia (`ZONA_HORARIA_MIN = -240`). Sin fechas, toma los últimos 7 días. Los datos se leen al pedirlos: la frecuencia de actualización es a pedido, con el botón **Actualizar**.
 
 **Salud de los sensores (reporte D).** Avisa antes de que R1 o R5 fallen, con las lecturas del período y los umbrales de `reported.calibracion`:
@@ -402,7 +404,7 @@ Sin datos suficientes, el chequeo dice «Datos insuficientes» en lugar de dar u
 | `EncenderLuzIntent` / `ApagarLuzIntent` | `nombre` (opcional) | Escribir `desired.led` con `origen_led: voz`. Al encender, avisa que se apaga sola a los 10 minutos. |
 | `ConsultarLuzIntent` | `nombre` (opcional) | Leer `reported.led`. |
 | `TenderRopaIntent` | `tipo` (`TipoRopa`: `ligera` / `media` / `pesada`, con sinónimos como toallas o camisas), `nombre` (opcional) | Escribir `desired.carga = {tipo, id}`. Sin tipo, pregunta qué se tendió. Dice cuánto sol necesita y si se guardará sola (automático) o no (manual). |
-| `ConsultarSecadoIntent` | `nombre` (opcional) | «¿Ya está seca mi ropa?»: con `reported.carga` dice el progreso y el tiempo que falta con buena luz, o que es probable que ya esté seca, y si no avanza porque está resguardada, llueve o es de noche. Aclara que es una estimación. |
+| `ConsultarSecadoIntent` | `nombre` (opcional) | «¿Ya está seca mi ropa?»: con `reported.carga` dice el progreso y cuánto sol falta, o que es probable que ya esté seca. Si no avanza (lluvia, noche o bajo el techo) lo dice. Con un horario de luz aproximado (`ANOCHECER_LOCAL`, 18:45) avisa si hoy alcanza a secarse o si termina mañana, porque de noche el ESP32 no suma secado. Aclara que es una estimación. |
 
 Todos los intents que actúan sobre un tendedero tienen el slot `nombre` (opcional), aunque la tabla no lo repita en cada fila. Así se puede nombrar el tendedero en la frase y la Lambda puede preguntarlo con `Dialog.ElicitSlot`, que solo funciona sobre un slot que el intent tiene en el modelo.
 

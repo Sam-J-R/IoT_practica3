@@ -424,6 +424,39 @@ class LambdaTests(unittest.TestCase):
         self.assertNotIn("desired", self.shadows["tendedero-uno"])
         self.assertIn("Qué tendiste", self.ask("A", "TenderRopaIntent", tipo="ropa de astronauta"))
 
+    def test_secado_dice_si_alcanza_hoy(self):
+        from datetime import datetime, timedelta, timezone
+        bo = timezone(timedelta(hours=-4))
+        estado = self.module["estado_secado"]
+
+        def decir(hora, minuto=0, **reported):
+            base = {"posicion": "expuesto", "modo": "automatico", "agua_detectada": False, "oscuro": False,
+                    "carga": {"tipo": "pesada", "id": 1, "estado": "secando", "progreso": 50}}
+            base.update(reported)
+            return estado(base, {}, datetime(2026, 12, 10, hora, minuto, tzinfo=bo))
+
+        # Faltan 150 min (50 % de 300) de buen sol.
+        manana = decir(10)
+        self.assertIn("le faltan unas 2 horas y media", manana)
+        self.assertIn("antes de que anochezca", manana)
+        self.assertIn("alcanza a secarse justo", decir(15, 45))  # Quedan 180 min: 150 es mas del 70 %.
+        tarde = decir(17)
+        self.assertIn("hoy ya no alcanza", tarde)
+        self.assertIn("terminará de secarse mañana", tarde)
+        self.assertIn("en la mañana la vuelvo a sacar", tarde)
+        self.assertIn("recuerda guardarla al anochecer", decir(17, modo="manual"))
+        noche = decir(22, posicion="resguardado", oscuro=True)
+        self.assertIn("De noche no se seca, así que seguirá mañana", noche)
+        self.assertIn("En la mañana la vuelvo a sacar", noche)
+        self.assertIn("pídeme que la guarde", decir(22, modo="manual", oscuro=True))
+        self.assertIn("seguirá mañana", decir(5), "antes del amanecer, aunque el LDR no diga oscuro")
+        lluvia = decir(12, agua_detectada=True)
+        self.assertIn("está lloviendo", lluvia)
+        self.assertIn("Cuando pare, le faltarán unas 2 horas y media", lluvia)
+        self.assertIn("bajo el techo", decir(12, posicion="resguardado"))
+        poco = decir(10, carga={"tipo": "ligera", "id": 1, "estado": "secando", "progreso": 40})
+        self.assertIn("Con buen sol le falta una hora,", poco, "singular con una hora")
+
     def test_ya_esta_seca_mi_ropa(self):
         self.ask("A", "VincularThingIntent", codigo="111111")
         shadow = self.shadows["tendedero-uno"]

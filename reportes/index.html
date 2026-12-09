@@ -336,6 +336,23 @@ function dibujar(r) {
   dibujarSecado(r.secado); dibujarMomento(r.momento); dibujarProteccion(r.proteccion); dibujarEquipo(r.equipo);
 }
 
+// "hoy cerca de las 15:40", "mañana cerca de las 09:30" o "el 12/12 cerca de las 10:00".
+function cuando(c) {
+  const dia = c.diaEstimado === "hoy" || c.diaEstimado === "mañana" ? c.diaEstimado : "el " + fechaCorta(c.diaEstimado);
+  return `${dia} cerca de las ${c.horaEstimada}`;
+}
+function textoEstimado(c) {
+  if (c.estado === "seca") return "Ya está seca.";
+  const aprox = c.estimacionAproximada ? " Aproximado: todavía hay pocas lecturas de luz." : "";
+  if (!c.horaEstimada) {
+    return c.motivo ? `No avanza: ${c.motivo}. Le faltan ${duracion(c.minutosDeSol)} de sol pleno.`
+                    : `Le faltan ${duracion(c.minutosDeSol)} de sol pleno: más de 3 días con esta luz.`;
+  }
+  if (c.motivo) return `No avanza: ${c.motivo}. Estará seca ${cuando(c)}.${aprox}`;
+  if (c.diaEstimado === "hoy") return `Estará seca hoy cerca de las ${c.horaEstimada}, con la luz de costumbre.${aprox}`;
+  return `Hoy ya no alcanza: le faltan ${duracion(c.minutosDeSol)} de sol pleno. Estará seca ${cuando(c)}.${aprox}`;
+}
+
 function dibujarSecado(a) {
   const caja = $("cargaActual"); caja.replaceChildren();
   const c = a.cargaActual;
@@ -348,9 +365,7 @@ function dibujarSecado(a) {
     div.querySelector(".carga").textContent = `${NOMBRE[c.tipo]}${c.tendida ? " · tendida a las " + c.tendida : ""}`;
     div.querySelector(".porcentaje").textContent = c.progreso + " %";
     div.querySelector(".progreso span").style.width = c.progreso + "%";
-    div.querySelector(".estimado").textContent = c.estado === "seca" ? "Ya está seca."
-      : c.avanza ? `Seca cerca de las ${c.horaEstimada} (faltan ${duracion(c.minutosRestantes)} con la luz de ahora).`
-      : `No avanza: ${c.motivo}.`;
+    div.querySelector(".estimado").textContent = textoEstimado(c);
   }
   caja.appendChild(div);
 

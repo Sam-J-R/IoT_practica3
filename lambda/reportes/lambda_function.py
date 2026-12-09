@@ -16,7 +16,8 @@ Los datos se leen al momento (frecuencia de actualizacion: a pedido). Los calcul
 se hacen aqui y no en el navegador, para no mandarle miles de lecturas. Cada
 reporte termina en una recomendacion y dice con cuantos datos se calculo:
 
-A. Secado: carga actual (Shadow) y hora estimada, horas afuera y de luz por dia,
+A. Secado: carga actual (Shadow) y hora estimada (con la luz tipica de cada
+   hora de los ultimos 7 dias; salta la noche como el ESP32), horas afuera y de luz por dia,
    linea del ultimo dia, cargas secadas con su duracion y sol evitado por R6.
 B. Mejor momento para tender: dias con lluvia y luz promedio por hora, mejor
    franja de 4 h y hora limite para tender cada tipo de ropa.
@@ -58,6 +59,19 @@ MINUTOS_HUECO = int(os.environ.get("MINUTOS_SIN_REPORTE", "5"))
 # Mismos valores que firmware/include/config.h (SECADO_*).
 MINUTOS_SECADO = {"ligera": 90, "media": 180, "pesada": 300}
 TASA_SOMBRA = 0.3
+# Horario de luz de respaldo para estimar el secado cuando todavia no hay
+# lecturas de luz de esa hora (en minutos desde la medianoche, hora local).
+def _minutos(texto):
+    horas, minutos = texto.split(":")
+    return int(horas) * 60 + int(minutos)
+
+
+AMANECER_MIN = _minutos(os.environ.get("AMANECER_LOCAL", "06:30"))
+ANOCHECER_MIN = _minutos(os.environ.get("ANOCHECER_LOCAL", "18:45"))
+DIAS_PERFIL_LUZ = 7          # Dias de lecturas para la luz tipica de cada hora.
+HORAS_MAX_ESTIMACION = 72    # Mas alla de 3 dias no se da hora.
+PASO_ESTIMACION_MIN = 5
+LUZ_RESPALDO = 70            # Luz (%) supuesta de dia cuando no hay ninguna lectura de dia.
 NOMBRE_CARGA = {"ligera": "ropa ligera", "media": "ropa media", "pesada": "ropa pesada"}
 
 _db = boto3.resource("dynamodb")
@@ -255,8 +269,87 @@ def cargas_secadas(eventos, posiciones, lluvias):
     return cargas
 
 
-def carga_actual(reported, eventos, ahora):
-    """Estado de la carga segun el Shadow y la hora estimada en que estara seca."""
+def perfil_luz(lecturas):
+    """Luz promedio (0-100) y si es de dia, para cada hora local, con las lecturas dadas."""
+    suma, cuenta, oscuras = [0.0] * 24, [0] * 24, [0] * 24
+    dias = set()
+    for momento, lectura in con_fecha(lecturas):
+        nivel = num(lectura.get("nivel_luz"))
+        if nivel is None or lectura.get("luz_simulada") is True:
+            continue
+        h = local(momento).hour
+        suma[h] += nivel
+        cuenta[h] += 1
+        oscuras[h] += lectura.get("oscuro") is True
+        dias.add(local(momento).date())
+    luz_hora = [round(suma[h] / cuenta[h], 1) if cuenta[h] else None for h in range(24)]
+    de_dia = [cuenta[h] > 0 and oscuras[h] / cuenta[h] < 0.5 for h in range(24)]
+    return {"luz": luz_hora, "deDia": de_dia, "conDatos": [c > 0 for c in cuenta], "dias": len(dias),
+            "lecturas": sum(cuenta)}
+
+
+def completar_perfil(perfil, nivel_actual, oscuro_ahora):
+    """Luz de cada hora para estimar, rellenando las horas sin lecturas.
+
+    Devuelve (luz, de_dia, aproximado). En una hora sin lecturas, si es de dia lo
+    decide el horario de respaldo (AMANECER/ANOCHECER, al minuto) y la luz es el
+    promedio de las horas de dia conocidas; si no hay ninguna, la luz de ahora (o
+    LUZ_RESPALDO si ahora es de noche). de_dia[h] = None marca esas horas.
+    """
+    luz, de_dia = list(perfil["luz"]), list(perfil["deDia"])
+    conocidas = [v for v, d in zip(luz, de_dia) if d and v is not None]
+    relleno = (statistics.mean(conocidas) if conocidas
+               else LUZ_RESPALDO if oscuro_ahora else nivel_actual)
+    faltan = 0
+    for h in range(24):
+        if not perfil["conDatos"][h]:
+            faltan += 1
+            de_dia[h], luz[h] = None, relleno
+    return luz, de_dia, faltan > 0
+
+
+def estimar_fin_secado(ahora, minutos_sol, nivel_actual, oscuro_ahora, luz, de_dia):
+    """Momento en que la carga completa `minutos_sol` de sol pleno, igual que el ESP32.
+
+    Avanza de a PASO_ESTIMACION_MIN y solo suma de dia, con la luz tipica de cada
+    hora (la de ahora para la hora en curso). De noche no suma: si hoy no alcanza,
+    sigue manana. No preve la lluvia. None si pasa de HORAS_MAX_ESTIMACION.
+    """
+    if minutos_sol <= 0:
+        return ahora
+    dosis, momento = 0.0, ahora
+    hora_actual = local(ahora).replace(minute=0, second=0, microsecond=0)
+    while momento - ahora < timedelta(hours=HORAS_MAX_ESTIMACION):
+        h = local(momento).hour
+        en_hora_actual = local(momento).replace(minute=0, second=0, microsecond=0) == hora_actual
+        if en_hora_actual:
+            tasa = 0 if oscuro_ahora else tasa_secado(nivel_actual)
+        else:
+            es_de_dia = de_dia[h]
+            if es_de_dia is None:  # Hora sin lecturas: horario de respaldo.
+                minuto = local(momento).hour * 60 + local(momento).minute
+                es_de_dia = AMANECER_MIN <= minuto < ANOCHECER_MIN
+            tasa = tasa_secado(luz[h]) if es_de_dia else 0
+        if tasa:
+            falta = (minutos_sol - dosis) / tasa
+            if falta <= PASO_ESTIMACION_MIN:
+                return momento + timedelta(minutes=falta)
+            dosis += PASO_ESTIMACION_MIN * tasa
+        momento += timedelta(minutes=PASO_ESTIMACION_MIN)
+    return None
+
+
+def dia_relativo(momento, ahora):
+    dias = (local(momento).date() - local(ahora).date()).days
+    return {0: "hoy", 1: "mañana"}.get(dias, local(momento).date().isoformat())
+
+
+def carga_actual(reported, eventos, ahora, perfil=None):
+    """Estado de la carga segun el Shadow y la hora estimada en que estara seca.
+
+    La hora sale de la luz tipica de cada hora (perfil de las lecturas) y salta la
+    noche, como el ESP32, que solo suma secado afuera, sin lluvia y de dia.
+    """
     carga = reported.get("carga")
     if not isinstance(carga, dict) or carga.get("tipo") not in MINUTOS_SECADO:
         return None
@@ -270,27 +363,36 @@ def carga_actual(reported, eventos, ahora):
     resultado = {"tipo": tipo, "estado": carga.get("estado"), "progreso": int(progreso),
                  "objetivoMinutos": MINUTOS_SECADO[tipo], "tendida": hhmm(tendida) if tendida else None,
                  "posicion": reported.get("posicion"), "avanza": False, "motivo": None,
-                 "horaEstimada": None, "minutosRestantes": None}
+                 "minutosDeSol": None, "horaEstimada": None, "diaEstimado": None,
+                 "minutosRestantes": None, "estimacionAproximada": None}
     if carga.get("estado") == "seca":
         return resultado
+    oscuro = reported.get("oscuro") is True
     motivo = None
-    if reported.get("posicion") != "expuesto":
-        motivo = "está bajo el techo"
-    elif reported.get("agua_detectada") is True:
+    if reported.get("agua_detectada") is True:
         motivo = "está lloviendo"
-    elif reported.get("oscuro") is True:
+    elif oscuro:
         motivo = "es de noche"
-    if motivo:
-        resultado["motivo"] = motivo
+    elif reported.get("posicion") != "expuesto":
+        motivo = "está bajo el techo"
+    resultado["motivo"] = motivo
+    minutos_sol = (100 - progreso) / 100 * MINUTOS_SECADO[tipo]
+    resultado["minutosDeSol"] = round(minutos_sol)
+    # Con lluvia o bajo el techo de dia no se sabe cuando vuelve a salir: sin hora.
+    # De noche si: en automatico R2 la saca a la manana y en manual sigue afuera.
+    if motivo and not (oscuro and reported.get("agua_detectada") is not True):
         return resultado
     nivel = num(reported.get("nivel_luz"), 100)
-    restantes = (100 - progreso) / 100 * MINUTOS_SECADO[tipo] / tasa_secado(nivel)
-    resultado.update({"avanza": True, "minutosRestantes": round(restantes),
-                      "horaEstimada": hhmm(ahora + timedelta(minutes=restantes))})
+    luz, de_dia, aproximado = completar_perfil(perfil or perfil_luz([]), nivel, oscuro)
+    fin = estimar_fin_secado(ahora, minutos_sol, nivel, oscuro, luz, de_dia)
+    resultado.update({"avanza": not motivo, "estimacionAproximada": aproximado})
+    if fin:
+        resultado.update({"horaEstimada": hhmm(fin), "diaEstimado": dia_relativo(fin, ahora),
+                          "minutosRestantes": round((fin - ahora).total_seconds() / 60)})
     return resultado
 
 
-def reporte_secado(eventos, previos, shadow, inicio, fin, ahora):
+def reporte_secado(eventos, previos, shadow, inicio, fin, ahora, perfil=None):
     reported = shadow.get("reported", {})
     posiciones = tramos(eventos, "posicion", "posicion", inicio, fin, previos)
     luz = tramos(eventos, "luz", "oscuro", inicio, fin, previos)
@@ -325,7 +427,7 @@ def reporte_secado(eventos, previos, shadow, inicio, fin, ahora):
     sol_evitado = sum(minutos_de_sol_hasta_la_noche(luz, c["fin"], fin)
                       for c in cargas if c["guardadaPorR6"]) if hay_luz else 0
 
-    actual = carga_actual(reported, eventos, ahora)
+    actual = carga_actual(reported, eventos, ahora, perfil)
     return {"cargaActual": actual, "dias": dias, "linea": linea, "lluvias": lluvia_dia,
             "fechaLinea": local(dia0).date().isoformat(),
             "cargas": [{**c, "inicio": local(c["inicio"]).isoformat(timespec="minutes"),
@@ -368,6 +470,30 @@ def motivo_posicion(item, eventos):
     return ""
 
 
+def cuando(actual):
+    """'hoy cerca de las 15:40', 'mañana cerca de las 09:30' o 'el 2026-12-12 cerca de las 10:00'."""
+    dia = actual["diaEstimado"]
+    dia = dia if dia in ("hoy", "mañana") else f"el {dia[8:10]}/{dia[5:7]}"
+    return f"{dia} cerca de las {actual['horaEstimada']}"
+
+
+def frase_carga(actual):
+    nombre, progreso = NOMBRE_CARGA[actual["tipo"]], actual["progreso"]
+    base = f"La {nombre} va al {progreso} %"
+    nota = " (aproximado: todavía hay pocas lecturas de luz)" if actual.get("estimacionAproximada") else ""
+    if actual["horaEstimada"] is None:
+        if actual["motivo"]:
+            return f"{base} y no avanza porque {actual['motivo']}."
+        return f"{base}: le faltan {duracion(actual['minutosDeSol'])} de sol pleno, más de lo que dan los próximos 3 días."
+    if actual["motivo"]:  # De noche.
+        return (f"{base} y no avanza porque {actual['motivo']}. Con la luz de costumbre, estará seca "
+                f"{cuando(actual)}{nota}.")
+    if actual["diaEstimado"] == "hoy":
+        return f"{base}: con la luz de costumbre, estará seca hoy cerca de las {actual['horaEstimada']}{nota}."
+    return (f"{base} y hoy ya no alcanza a secarse: le faltan {duracion(actual['minutosDeSol'])} de sol pleno. "
+            f"Estará seca {cuando(actual)}{nota}.")
+
+
 def recomendacion_secado(actual, promedios, sol_evitado):
     partes = []
     if actual is None:
@@ -375,12 +501,8 @@ def recomendacion_secado(actual, promedios, sol_evitado):
                       "para que el tendedero estime cuándo estará seca.")
     elif actual["estado"] == "seca":
         partes.append(f"La {NOMBRE_CARGA[actual['tipo']]} ya está seca: puedes recogerla.")
-    elif actual["avanza"]:
-        partes.append(f"La {NOMBRE_CARGA[actual['tipo']]} va al {actual['progreso']} %: estará seca cerca "
-                      f"de las {actual['horaEstimada']} si la luz se mantiene.")
     else:
-        partes.append(f"La {NOMBRE_CARGA[actual['tipo']]} va al {actual['progreso']} % y no avanza "
-                      f"porque {actual['motivo']}.")
+        partes.append(frase_carga(actual))
     for tipo, dato in sorted(promedios.items()):
         cargas = "carga" if dato["n"] == 1 else "cargas"
         partes.append(f"La {NOMBRE_CARGA.get(tipo, tipo)} tardó {duracion(dato['promedioMin'])} en promedio "
@@ -403,26 +525,15 @@ def reporte_momento(lecturas, eventos, previos, inicio, fin):
             if any(v is True and solape(a, b, h0, h1) > 0 for a, b, v, _ in lluvias):
                 lluvia_hora[h] += 1
 
-    suma, cuenta, oscuras = [0.0] * 24, [0] * 24, [0] * 24
-    dias_con_lecturas = set()
-    for momento, lectura in con_fecha(lecturas):
-        nivel = num(lectura.get("nivel_luz"))
-        if nivel is None or lectura.get("luz_simulada") is True:
-            continue
-        h = local(momento).hour
-        suma[h] += nivel
-        cuenta[h] += 1
-        oscuras[h] += lectura.get("oscuro") is True
-        dias_con_lecturas.add(local(momento).date())
-    luz_hora = [round(suma[h] / cuenta[h], 1) if cuenta[h] else None for h in range(24)]
-    de_dia = [cuenta[h] > 0 and oscuras[h] / cuenta[h] < 0.5 for h in range(24)]
+    perfil = perfil_luz(lecturas)
+    luz_hora, de_dia = perfil["luz"], perfil["deDia"]
 
     franja = mejor_franja(lluvia_hora, luz_hora, de_dia)
     limites = {tipo: hora_limite(minutos, luz_hora, de_dia) for tipo, minutos in MINUTOS_SECADO.items()}
     return {"lluviaPorHora": lluvia_hora, "luzPorHora": luz_hora, "dias": len(dias),
-            "diasConLecturas": len(dias_con_lecturas), "lecturas": sum(cuenta),
+            "diasConLecturas": perfil["dias"], "lecturas": perfil["lecturas"],
             "mejorFranja": franja, "horaLimite": limites,
-            "recomendacion": recomendacion_momento(franja, limites, len(dias), len(dias_con_lecturas))}
+            "recomendacion": recomendacion_momento(franja, limites, len(dias), perfil["dias"])}
 
 
 def mejor_franja(lluvia_hora, luz_hora, de_dia, ancho=4):
@@ -737,13 +848,21 @@ def reportes(thing, fecha_alta, inicio, fin, ahora):
     shadow = leer_shadow(thing)
     eventos = con_fecha(eventos_items)
     reported = shadow.get("reported", {})
+    # La hora estimada de secado usa la luz tipica de los ultimos 7 dias, aunque
+    # el filtro sea de otro periodo. Si el periodo ya los cubre, no se consulta de nuevo.
+    desde_perfil = ahora - timedelta(days=DIAS_PERFIL_LUZ)
+    if inicio <= desde_perfil and fin >= ahora - timedelta(minutes=10):
+        lecturas_perfil = [l for f, l in con_fecha(lecturas) if f >= desde_perfil]
+    else:
+        lecturas_perfil = consultar(thing, "lectura", desde_perfil, ahora)
+    perfil = perfil_luz(lecturas_perfil)
     return {
         "thing": thing,
         "desde": local(inicio).date().isoformat(),
         "hasta": local(fin - timedelta(seconds=1)).date().isoformat(),
         "generado": local(ahora).isoformat(timespec="seconds"),
         "datos": {"eventos": len(eventos_items), "lecturas": len(lecturas), "alertas": len(alertas)},
-        "secado": reporte_secado(eventos, previos, shadow, inicio, fin, ahora),
+        "secado": reporte_secado(eventos, previos, shadow, inicio, fin, ahora, perfil),
         "momento": reporte_momento(lecturas, eventos, previos, inicio, fin),
         "proteccion": reporte_proteccion(eventos, alertas, reported),
         "equipo": reporte_equipo(lecturas, eventos, alertas, inicio, fin, fecha_alta, reported, ahora),

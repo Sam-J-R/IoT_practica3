@@ -302,6 +302,8 @@ Guardarlo solo en la Lambda y en el navegador. No se escribe en el repositorio n
 |---|---|---|---|---|
 | `tendedero_reportes` | [lambda/reportes/lambda_function.py](../../lambda/reportes/lambda_function.py) | `tendedero-reportes-lambda-role` | **15 s** | `DDB_HISTORY_TABLE` = `tendedero_historico`<br>`DDB_DEVICES_TABLE` = `tendedero_dispositivos`<br>`IOT_ENDPOINT` = el endpoint<br>`REPORTES_TOKEN` = el token del paso 12.2<br>`ZONA_HORARIA_MIN` = `-240` (Bolivia) |
 
+`AMANECER_LOCAL` y `ANOCHECER_LOCAL` son opcionales: valen `06:30` y `18:45` si no se definen. Solo se usan para estimar el secado en las horas sin lecturas de luz.
+
 **Memory: 256 MB.** Con un rango de 30 días la Lambda procesa unas 43 000 lecturas, y con 128 MB queda justa. Sin `REPORTES_TOKEN` la Lambda responde 503 y no entrega datos.
 
 **12.4 Function URL.**

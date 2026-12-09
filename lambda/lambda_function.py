@@ -31,7 +31,9 @@ Secado estimado (R6): el usuario dice que tendio ropa y de que tipo ("tendi
 toallas"); la Lambda escribe desired.carga = {tipo, id}. El ESP32 estima el
 secado con la luz recibida afuera, lo publica en reported.carga y, en modo
 automatico, guarda la ropa cuando esta seca. "Ya esta seca mi ropa?" lee ese
-progreso. Es una estimacion: la respuesta lo dice.
+progreso. Es una estimacion: la respuesta lo dice. Ademas dice si hoy alcanza a
+secarse antes de anochecer (ANOCHECER_LOCAL, hora de Bolivia): de noche el ESP32
+no suma secado, asi que si no alcanza termina al dia siguiente.
 
 Limite de intentos de vinculacion: despues de MAX_INTENTOS codigos que no
 existen en una hora, el usuario no puede vincular durante MINUTOS_BLOQUEO.
@@ -45,7 +47,7 @@ import re
 import math
 import time
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import boto3
 from botocore.exceptions import ClientError
@@ -89,6 +91,14 @@ CONDICIONES = {
 # Tipos de carga de ropa (R6) y minutos de sol pleno que necesita cada uno.
 # Deben coincidir con SECADO_MINUTOS_* de firmware/include/config.h.
 MINUTOS_SECADO = {"ligera": 90, "media": 180, "pesada": 300}
+# Horario aproximado de luz (hora local) para saber si la ropa alcanza a secarse
+# hoy. La Lambda de Alexa no lee el historico; el reporte A usa la luz real.
+ZONA_LOCAL = timezone(timedelta(minutes=int(os.environ.get("ZONA_HORARIA_MIN", "-240"))))
+ANOCHECER_LOCAL = os.environ.get("ANOCHECER_LOCAL", "18:45")
+AMANECER_LOCAL = os.environ.get("AMANECER_LOCAL", "06:30")
+# Si lo que falta (con buen sol) ocupa mas de esta parte de la luz que queda,
+# se avisa que puede no alcanzar: con nubes la ropa seca mas lento.
+MARGEN_SOL = 0.7
 # Como se nombra cada tipo en las respuestas.
 DESCRIPCION_CARGA = {
     "ligera": "ropa ligera, como camisetas o ropa deportiva",
@@ -724,8 +734,12 @@ def _duracion_hablada(minutos):
     return base + (" y media" if media else "")
 
 
-def estado_secado(reported, desired):
-    """Respuesta a "ya esta seca mi ropa?" con el secado estimado por el ESP32."""
+def estado_secado(reported, desired, ahora=None):
+    """Respuesta a "ya esta seca mi ropa?" con el secado estimado por el ESP32.
+
+    Dice cuanto sol falta y si alcanza hoy: de noche el ESP32 no suma secado,
+    asi que lo que no alcanza antes de anochecer termina al dia siguiente.
+    """
     pedida = desired.get("carga") or {}
     carga = reported.get("carga") or {}
     if pedida.get("id") and pedida.get("id") != carga.get("id"):
@@ -743,15 +757,62 @@ def estado_secado(reported, desired):
         return texto + " Es una estimación con la luz que recibió, no una medición de la ropa."
     progreso = carga.get("progreso") if isinstance(carga.get("progreso"), int) else 0
     falta = MINUTOS_SECADO[tipo] * (100 - progreso) / 100.0
-    texto = "Todavía no. Tu {} lleva {} por ciento del secado estimado. Con buen sol le faltan {}.".format(
-        descripcion, progreso, _duracion_hablada(falta))
+    texto = "Todavía no. Tu {} lleva {} por ciento del secado estimado.".format(descripcion, progreso)
+    le_falta = _le_falta(falta)  # "le falta una hora y media de buen sol"
+    automatico = reported.get("modo") == "automatico"
+    afuera = reported.get("posicion") == "expuesto"
     if reported.get("agua_detectada") is True:
-        texto += " Ahora está lloviendo, así que no avanza."
-    elif reported.get("oscuro") is True:
-        texto += " De noche no avanza."
-    elif reported.get("posicion") == "resguardado":
-        texto += " Ahora está bajo el techo, así que no avanza hasta que vuelva a salir."
+        return texto + " Ahora está lloviendo, así que no avanza. Cuando pare, {}.".format(_le_falta(falta, True))
+    quedan = _minutos_de_luz_hoy(ahora or datetime.now(timezone.utc))
+    if reported.get("oscuro") is True or quedan == 0:
+        texto += " De noche no se seca, así que seguirá mañana: {}.".format(_le_falta(falta, True))
+        if automatico and not afuera:
+            texto += " En la mañana la vuelvo a sacar si no llueve."
+        elif not automatico and afuera:
+            texto += " Como está en modo manual, sigue afuera; si quieres, pídeme que la guarde."
+        return texto
+    if not afuera:
+        return texto + (" Ahora está bajo el techo, así que no avanza. Cuando vuelva a salir, {}."
+                         .format(_le_falta(falta, True)))
+    if falta <= quedan * MARGEN_SOL:
+        return texto + " Con buen sol {}, así que debería estar seca antes de que anochezca.".format(
+            le_falta.replace(" de buen sol", ""))
+    if falta <= quedan:
+        return texto + " Con buen sol {}: si no se nubla, alcanza a secarse justo antes de que anochezca.".format(
+            le_falta.replace(" de buen sol", ""))
+    texto += " {} y hoy ya no alcanza, así que terminará de secarse mañana.".format(le_falta.capitalize())
+    if automatico:
+        texto += " Al anochecer la guardo y en la mañana la vuelvo a sacar si no llueve."
+    else:
+        texto += " Como está en modo manual, recuerda guardarla al anochecer."
     return texto
+
+
+def _le_falta(minutos, futuro=False):
+    """'le falta una hora de buen sol' / 'le faltarán unas 3 horas de buen sol'."""
+    duracion = _duracion_hablada(minutos)
+    singular = duracion.startswith("una ")
+    if futuro:
+        verbo = "le faltará" if singular else "le faltarán"
+    else:
+        verbo = "le falta" if singular else "le faltan"
+    return "{} {} de buen sol".format(verbo, duracion)
+
+
+def _minutos_de_luz_hoy(ahora):
+    """Minutos desde ahora hasta el anochecer aproximado; 0 si ya es de noche."""
+    local = ahora.astimezone(ZONA_LOCAL)
+    minuto = local.hour * 60 + local.minute
+    amanecer = _hora_en_minutos(AMANECER_LOCAL)
+    anochecer = _hora_en_minutos(ANOCHECER_LOCAL)
+    if minuto < amanecer or minuto >= anochecer:
+        return 0
+    return anochecer - minuto
+
+
+def _hora_en_minutos(texto):
+    horas, minutos = texto.split(":")
+    return int(horas) * 60 + int(minutos)
 
 
 class TenderRopaHandler(AbstractRequestHandler):
