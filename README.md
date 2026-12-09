@@ -64,6 +64,18 @@ Conexiones y procedimiento reproducible: [hardware/CONEXIONES.md](hardware/CONEX
 
 IoT Core, Lambda y DynamoDB utilizan `us-east-2`. El dispositivo físico es `tendedero-inteligente`; el de prueba es `tendedero-prueba2`. El modelo y las políticas se entregan como JSON sin credenciales en `alexa/` y `aws/`.
 
+## Reportes (RF17, RF18)
+
+[reportes/index.html](reportes/index.html) muestra los cuatro reportes (secado, mejor momento para tender, protección y estado del equipo con la salud de los sensores) con datos reales, filtrados por tendedero y rango de fechas. Los calcula la Lambda de solo lectura [lambda/reportes](lambda/reportes/lambda_function.py), que se configura según el paso 12 de [GUIA_AWS.md](docs/practica4/GUIA_AWS.md). La URL y el token se escriben en la página y quedan guardados solo en el navegador.
+
+Para probarla sin AWS, con una semana simulada:
+
+```powershell
+py tools/reportes_local.py
+```
+
+Luego se abre `http://localhost:8765/` y se usa la URL `http://localhost:8765/api` con el token `local`.
+
 ## Ensayos de requisitos no funcionales
 
 Práctica 4: con el perfil `tendedero_ensayo` cargado y el monitor serie cerrado, `tools/probar_esp32.py` ejecuta las pruebas en el ESP32 y deja informes en `resultados_p4/`. Las mediciones de almacenamiento y costo están en `tools/`. Detalle en [tools/README.md](tools/README.md).

@@ -118,6 +118,7 @@ class AlmacenamientoTests(unittest.TestCase):
         secando = {"tipo": "pesada", "id": 5000, "estado": "secando", "progreso": 0}
         nueva, = self.cambio({"posicion": "expuesto", "carga": secando}, {"posicion": "expuesto"})
         self.assertEqual((nueva["tipo_carga"], nueva["estado_carga"], nueva["progreso"]), ("pesada", "secando", 0))
+        self.assertEqual(nueva["id_carga"], 5000, "el id une el evento secando con su seca (reporte A)")
         self.assertEqual(nueva["tipo"], "evento")
         self.tabla.items.clear()
         # El progreso cambia cada minuto y no es un evento.

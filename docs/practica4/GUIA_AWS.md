@@ -278,6 +278,55 @@ Solo hay que volver a subir código; no hay tablas, roles, reglas ni permisos nu
 
 El orden importa poco, con una excepción: si el ESP32 nuevo reporta `carga` antes de actualizar `tendedero_almacenamiento`, la versión anterior descarta ese campo sin fallar.
 
+## 12. Reportes con datos reales (proyecto final, RF17 y RF18)
+
+Una Lambda de **solo lectura** que calcula los cuatro reportes y una página que los muestra ([reportes/index.html](../../reportes/index.html)). La Lambda no escribe en ninguna tabla ni en el Shadow.
+
+**12.1 Rol.** Igual que en el paso 9.2:
+
+| Rol | Política | Qué permite |
+|---|---|---|
+| `tendedero-reportes-lambda-role` | [tendedero-reportes-lambda-policy.json](../../aws/iam/tendedero-reportes-lambda-policy.json) | `Scan` de la lista de tendederos, `Query` del histórico, leer el Shadow y escribir sus logs |
+
+**12.2 Token.** Inventar un texto largo y aleatorio que la página manda en cada pedido. Por ejemplo, en PowerShell:
+
+```powershell
+-join ((48..57 + 97..122) | Get-Random -Count 32 | ForEach-Object { [char]$_ })
+```
+
+Guardarlo solo en la Lambda y en el navegador. No se escribe en el repositorio ni en el informe.
+
+**12.3 Lambda.** Igual que en el paso 9.3:
+
+| Función | Código | Rol | Timeout | Variables de entorno |
+|---|---|---|---|---|
+| `tendedero_reportes` | [lambda/reportes/lambda_function.py](../../lambda/reportes/lambda_function.py) | `tendedero-reportes-lambda-role` | **15 s** | `DDB_HISTORY_TABLE` = `tendedero_historico`<br>`DDB_DEVICES_TABLE` = `tendedero_dispositivos`<br>`IOT_ENDPOINT` = el endpoint<br>`REPORTES_TOKEN` = el token del paso 12.2<br>`ZONA_HORARIA_MIN` = `-240` (Bolivia) |
+
+**Memory: 256 MB.** Con un rango de 30 días la Lambda procesa unas 43 000 lecturas, y con 128 MB queda justa. Sin `REPORTES_TOKEN` la Lambda responde 503 y no entrega datos.
+
+**12.4 Function URL.**
+
+1. En la Lambda: **Configuration → Function URL → Create function URL**.
+2. **Auth type: NONE.** El acceso lo controla el token: sin él la Lambda responde 401.
+3. Abrir **Additional settings → Configure cross-origin resource sharing (CORS)** y llenar:
+   - **Allow origin:** `*`
+   - **Allow headers:** `x-token`
+   - **Allow methods:** `GET`
+   - **Max age:** `300`
+4. **Save.** Copiar la URL (`https://….lambda-url.us-east-2.on.aws/`).
+5. La consola agrega sola el permiso público de invocación en **Configuration → Permissions → Resource-based policy statements**. Si la URL responde `403 Forbidden`, revisar que estén los dos permisos de Function URL (`lambda:InvokeFunctionUrl` y `lambda:InvokeFunction`). Si falta uno, borrar la Function URL y crearla de nuevo.
+
+**12.5 Probar.**
+
+1. Abrir `reportes/index.html` con doble clic. También funciona en cualquier hosting estático.
+2. Abrir **Conexión con AWS**, pegar la URL y el token y elegir **Guardar en este navegador**.
+3. Elegir el tendedero y el rango de fechas y luego **Actualizar**. Para probar el token, cambiarlo por uno incorrecto: la página debe decir «Token incorrecto».
+4. En **CloudWatch → Log groups → /aws/lambda/tendedero_reportes** se ve cada pedido y su duración.
+
+Para probar la página sin AWS (o mostrarla en la defensa sin red): `py tools/reportes_local.py`. Corre la misma Lambda con una semana simulada en `http://localhost:8765/`. En la página se usa la URL `http://localhost:8765/api` y el token `local`.
+
+**Costo.** Cada actualización de 7 días lee unas 10 000 lecturas y 200 eventos de un tendedero, unos 2,5 MB. Eso son unas 320 unidades de lectura de `Query` (0,5 por cada 4 KB, en lectura eventual) y una invocación de pocos segundos. Son centavos de dólar al mes aunque se actualice decenas de veces al día.
+
 ## Orden de todo lo pendiente
 
 Después de aplicar todo, las pruebas paso a paso están en [PRUEBAS_AWS.md](PRUEBAS_AWS.md).
@@ -291,3 +340,5 @@ Después de aplicar todo, las pruebas paso a paso están en [PRUEBAS_AWS.md](PRU
 7. Paso 10: alerta de facturación, si la cuenta todavía no la tiene.
 8. Volver a vincular los tendederos desde Alexa, con nombre.
 9. Fuera de AWS: cargar el firmware nuevo en el ESP32 (R5 de noche, luz con apagado automático y espera mínima de 15 minutos).
+10. Paso 11: subir las Lambdas de secado (R6) y `seq`.
+11. Paso 12: rol, Lambda `tendedero_reportes` con su Function URL y prueba de la página.

@@ -320,7 +320,7 @@ Se parte de las decisiones del usuario, no de la forma de los mensajes:
 | A. Secado | ¿Ya está seca la ropa que tendí, a qué hora estará? ¿Cuántas horas estuvo afuera y cuánta luz recibió? | `reported.carga` del Shadow, eventos de carga, de posición y de luz |
 | B. Mejor momento para tender | ¿A qué horas suele llover y cuándo hay más luz? | Eventos de agua y lecturas de `nivel_luz` |
 | C. Protección | ¿Cuántas veces la protegió de la lluvia y de la noche? ¿Quién movió el tendedero? | Eventos de posición con `origen`, `agua_detectada` y `oscuro` |
-| D. Estado del equipo | ¿Estuvo conectado? ¿Cuánto se movió el brazo? | Alertas de R3 y R4, eventos de posición, `lectura_adc` |
+| D. Estado del equipo | ¿Estuvo conectado? ¿Cuánto se movió el brazo? ¿Los sensores siguen bien calibrados? | Alertas de R3 y R4, eventos de posición y de agua, `lectura_adc`, `nivel_luz` y `reported.calibracion` |
 
 Los mockups de los cuatro reportes, con la consulta de cada elemento, están en [MOCKUPS.md](MOCKUPS.md).
 
@@ -333,7 +333,7 @@ Las duraciones (horas afuera, de lluvia, de luz) no se guardan: se calculan rest
 | Evento de agua | `evento#<fecha>#agua` | `agua_detectada` | 365 días | Inicio y fin de cada lluvia. |
 | Evento de luz | `evento#<fecha>#luz` | `oscuro` | 365 días | Anochecer y amanecer: horas de luz por día. |
 | Evento de modo | `evento#<fecha>#modo` | `modo` | 365 días | Cuándo se apagó la protección automática. |
-| Evento de carga | `evento#<fecha>#carga` | `tipo_carga`, `estado_carga`, `progreso`, `posicion` | 365 días | Cuándo se tendió cada carga y cuándo se secó: el tiempo de secado por tipo en el reporte A. El progreso que cambia minuto a minuto no es un evento. |
+| Evento de carga | `evento#<fecha>#carga` | `tipo_carga`, `estado_carga`, `progreso`, `id_carga`, `posicion` | 365 días | Cuándo se tendió cada carga y cuándo se secó: el tiempo de secado por tipo en el reporte A (`id_carga` une el `secando` con su `seca`). El progreso que cambia minuto a minuto no es un evento. |
 | Evento del LED | `evento#<fecha>#led` | `led`, `origen_led` | 365 días | Lo pide RF12 (cambio de un actuador con su origen). Aporta poco al análisis. |
 | Alerta | `alerta#<fecha>#sin_reporte` o `#exceso_movimientos` | Detalle de la alerta | 365 días | Disponibilidad (R3) y espera demasiado corta (R4). |
 
@@ -356,6 +356,32 @@ No hacen falta índices secundarios: todos los reportes son de un tendedero en u
 - `tendedero_cambios` (`update/documents`): entrega todos los documentos, sin filtro en el SQL, y la Lambda compara el anterior con el actual. Comparar en el SQL perdía el primer valor de un campo que el documento anterior no tenía, por ejemplo después de limpiar el Shadow. Cuesta una invocación más por reporte, dentro de la capa gratuita.
 
 Datos sin conexión: el ESP32 no acumula lecturas mientras está desconectado, así que no se guardan. El hueco queda marcado por la alerta `sin_reporte` de R3.
+
+### Lambda de reportes (proyecto final, RF17 y RF18)
+
+`tendedero_reportes` ([lambda/reportes/lambda_function.py](../../lambda/reportes/lambda_function.py)) calcula los cuatro reportes y la página [reportes/index.html](../../reportes/index.html) los dibuja. Es de solo lectura (`Scan`, `Query` y `GetThingShadow`) y se invoca por una Function URL con la cabecera `x-token`.
+
+| Pedido | Respuesta |
+|---|---|
+| `GET ?reporte=tendederos` | `{tendederos: [{thingName, fechaAlta}]}` |
+| `GET ?thing=X&desde=AAAA-MM-DD&hasta=AAAA-MM-DD` | `{thing, desde, hasta, generado, datos: {lecturas, eventos, alertas}, secado, momento, proteccion, equipo}`. Cada reporte trae su `recomendacion` en texto. |
+| Token incorrecto, fechas inválidas o rango de más de 31 días, tendedero que no existe, método distinto de GET | 401, 400, 404 y 405 con `{error}` |
+
+Las fechas son días en hora de Bolivia (`ZONA_HORARIA_MIN = -240`). Sin fechas, toma los últimos 7 días. Los datos se leen al pedirlos: la frecuencia de actualización es a pedido, con el botón **Actualizar**.
+
+**Salud de los sensores (reporte D).** Avisa antes de que R1 o R5 fallen, con las lecturas del período y los umbrales de `reported.calibracion`:
+
+| Chequeo | Condición | Estado |
+|---|---|---|
+| `margen_seco` | Percentil 95 de `lectura_adc` sin agua > 60 % del umbral de agua (> 80 %: R1 podría resguardar sin lluvia). Necesita 30 lecturas en seco o más. | Revisar / Recalibrar |
+| `tendencia_seco` | La mediana diaria en seco sube más del 30 % del umbral en 3 días o más (suciedad u óxido) | Revisar |
+| `margen_agua` | Mediana con agua < 1,2 × umbral (la lluvia fina podría no detectarse). Necesita 5 lecturas con agua. | Recalibrar |
+| `vaiven` | 4 cambios de agua en menos de 30 min | Revisar |
+| `agua_sin_fin` | Agua detectada sin interrupción durante más de 12 h | Revisar |
+| `calibracion` | `reported.calibracion.estado` = `fabrica`, `rechazada` o `caducada` | Recalibrar |
+| `ldr` | `nivel_luz` varía menos de 10 puntos en 20 h o más (sin día ni noche). Necesita 60 lecturas. | Revisar |
+
+Sin datos suficientes, el chequeo dice «Datos insuficientes» en lugar de dar un veredicto. Cada aviso incluye la acción a seguir, casi siempre por voz («Alexa, calibra el sensor seco»).
 
 ## Intents
 

@@ -82,7 +82,7 @@ def _booleano(valor, campo):
 
 
 def _carga(valor):
-    """carga = {tipo, id, estado, progreso}. Se guardan tipo, estado y progreso."""
+    """carga = {tipo, id, estado, progreso}. Los eventos guardan tipo, estado, progreso e id."""
     if not isinstance(valor, dict):
         raise MensajeInvalido(f"carga={valor!r} no es un objeto")
     return {"tipo": _opcion(valor.get("tipo"), TIPOS_CARGA, "carga.tipo"),
@@ -182,7 +182,7 @@ def items_eventos(thing, ts, actual, anterior):
     if carga and (carga["id"] != previa.get("id") or carga["estado"] != previa.get("estado")):
         item = {**_comunes(thing, ts, "evento", DIAS_EVENTOS), "sk": f"evento#{iso(ts)}#carga",
                 "cambio": "carga", "tipo_carga": carga["tipo"], "estado_carga": carga["estado"],
-                "progreso": carga["progreso"]}
+                "progreso": carga["progreso"], "id_carga": carga["id"]}
         if "posicion" in actual:
             item["posicion"] = actual["posicion"]
         eventos.append(item)

@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reportes del tendedero</title>
+<!--
+  Reportes del tendedero inteligente (RF17, RF18). Datos reales: los pide a la
+  Lambda tendedero_reportes por su Function URL (solo lectura).
+  La URL y el token se escriben en la pagina y se guardan en este navegador
+  (localStorage). No se versionan.
+  Se abre directo desde el disco o desde cualquier hosting estatico.
+-->
+<style>
+  :root {
+    color-scheme: light;
+    --fondo: #f1f0ed; --surface-1: #fcfcfb; --surface-2: #f4f3f0; --borde: #e1e0db;
+    --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #77766f; --grid: #e6e5e1;
+    --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --neutro: #c9c8c2; --noche: #dcdbe6;
+    --good: #0ca30c; --good-text: #006300; --warning: #fab219; --warning-text: #8a5a00;
+    --bad: #d03b3b; --bad-text: #a32020;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --fondo: #111110; --surface-1: #1a1a19; --surface-2: #232321; --borde: #33322f;
+      --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #9a998f; --grid: #2e2d2a;
+      --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --neutro: #4a4945; --noche: #2c2b3a;
+      --good-text: #3ecf3e; --warning-text: #fab219; --bad: #e25555; --bad-text: #ff8a8a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--text-primary);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header.pagina, .filtros, .estado, .reportes { max-width: 1640px; margin: 0 auto; padding-left: 16px; padding-right: 16px; }
+  header.pagina { padding-top: 20px; }
+  header.pagina h1 { margin: 0 0 2px; font-size: 24px; }
+  header.pagina p { margin: 0; color: var(--text-secondary); font-size: 13.5px; }
+  .filtros { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; padding-top: 14px; padding-bottom: 6px; }
+  .filtros label { display: flex; flex-direction: column; font-size: 12px; color: var(--text-secondary); gap: 3px; }
+  .filtros input, .filtros select, .filtros button {
+    font: inherit; font-size: 14px; padding: 6px 9px; border-radius: 8px;
+    border: 1px solid var(--borde); background: var(--surface-1); color: var(--text-primary); }
+  .filtros button { background: var(--series-1); color: #fff; border-color: var(--series-1); cursor: pointer; }
+  .filtros button.secundario { background: var(--surface-1); color: var(--text-primary); border-color: var(--borde); }
+  .filtros button:disabled { opacity: .55; cursor: default; }
+  details.conexion { flex-basis: 100%; font-size: 13px; color: var(--text-secondary); }
+  details.conexion[open] { background: var(--surface-1); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; }
+  details.conexion summary { cursor: pointer; }
+  details.conexion .campos { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; align-items: end; }
+  details.conexion input { min-width: 280px; }
+  .estado { font-size: 13.5px; color: var(--text-secondary); min-height: 22px; padding-top: 4px; }
+  .estado.error { color: var(--bad-text); font-weight: 600; }
+  .reportes { padding-top: 10px; padding-bottom: 30px; display: grid; gap: 20px;
+              grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); align-items: start; }
+  .telefono { background: var(--surface-1); border: 1px solid var(--borde); border-radius: 22px; padding: 18px 16px 20px; }
+  .chip { display: inline-block; font-size: 12px; color: var(--text-secondary); background: var(--surface-2);
+          border-radius: 999px; padding: 2px 10px; }
+  h2 { font-size: 19px; margin: 8px 0 0; }
+  .decision { color: var(--text-secondary); font-size: 13px; margin: 0 0 4px; }
+  .periodo { color: var(--text-muted); font-size: 12.5px; margin-bottom: 10px; }
+  h3 { font-size: 14px; margin: 18px 0 6px; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tiles.tres { grid-template-columns: 1fr 1fr 1fr; }
+  .tile { background: var(--surface-2); border-radius: 14px; padding: 10px 12px; }
+  .tile .valor { font-size: 24px; font-weight: 650; line-height: 1.15; }
+  .tile .etiqueta { font-size: 12.5px; color: var(--text-secondary); }
+  .aviso { background: var(--surface-2); border-left: 4px solid var(--series-1); border-radius: 10px;
+           padding: 10px 12px; font-size: 13.5px; margin-top: 14px; }
+  .aviso strong { display: block; margin-bottom: 2px; }
+  .leyenda { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); margin: 2px 0 4px; flex-wrap: wrap; }
+  .leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { fill: var(--text-muted); font-size: 11px; }
+  .lista { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  .lista li { padding: 7px 0; border-bottom: 1px solid var(--borde); display: flex; gap: 8px; }
+  .lista li:last-child { border-bottom: 0; }
+  .lista .fecha { color: var(--text-muted); min-width: 92px; }
+  .vacio { font-size: 13px; color: var(--text-muted); }
+  .secado { background: var(--surface-2); border-radius: 14px; padding: 12px 14px; }
+  .secado .fila { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .secado .carga { font-size: 13px; color: var(--text-secondary); }
+  .secado .porcentaje { font-size: 28px; font-weight: 650; line-height: 1.1; }
+  .progreso { height: 12px; border-radius: 999px; background: var(--grid); margin: 8px 0; overflow: hidden; }
+  .progreso span { display: block; height: 100%; border-radius: 999px; background: var(--series-2); }
+  .semaforo { display: grid; gap: 8px; }
+  .sensor { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; }
+  .sensor .cabeza { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 14px; }
+  .luz-estado { font-size: 12px; font-weight: 650; border-radius: 999px; padding: 2px 10px; color: #fff; }
+  .e-bien { background: var(--good); } .e-revisar { background: var(--warning); color: #111; }
+  .e-recalibrar { background: var(--bad); } .e-insuficiente { background: var(--neutro); color: var(--text-primary); }
+  .chequeo { font-size: 12.5px; color: var(--text-secondary); margin-top: 6px; }
+  .chequeo b { color: var(--text-primary); font-weight: 600; }
+  .chequeo .accion { display: block; color: var(--text-primary); margin-top: 2px; }
+  #tooltip { position: fixed; pointer-events: none; background: var(--text-primary); color: var(--surface-1);
+             font-size: 12px; padding: 5px 8px; border-radius: 6px; opacity: 0; white-space: nowrap; z-index: 10; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header class="pagina">
+  <h1>Reportes del tendedero inteligente</h1>
+  <p>Datos reales del histórico, calculados al pedirlos. Cada reporte termina en una recomendación y dice con cuántos datos se calculó.</p>
+</header>
+
+<form class="filtros" id="filtros">
+  <label>Tendedero <select id="thing" required><option value="">—</option></select></label>
+  <label>Desde <input type="date" id="desde" required></label>
+  <label>Hasta <input type="date" id="hasta" required></label>
+  <button type="submit" id="actualizar">Actualizar</button>
+  <button type="button" class="secundario" data-rango="1">Hoy</button>
+  <button type="button" class="secundario" data-rango="7">7 días</button>
+  <button type="button" class="secundario" data-rango="30">30 días</button>
+  <details class="conexion" id="conexion">
+    <summary>Conexión con AWS</summary>
+    <div class="campos">
+      <label>URL de la Lambda de reportes <input type="url" id="url" placeholder="https://xxxx.lambda-url.us-east-2.on.aws/"></label>
+      <label>Token <input type="password" id="token" autocomplete="off"></label>
+      <button type="button" id="guardar">Guardar en este navegador</button>
+      <button type="button" class="secundario" id="olvidar">Olvidar</button>
+    </div>
+  </details>
+</form>
+<div class="estado" id="estado" role="status"></div>
+
+<main class="reportes" id="reportes" hidden>
+  <!-- A -->
+  <section class="telefono" id="a">
+    <span class="chip js-thing"></span>
+    <h2>Secado</h2>
+    <p class="decision">Decide: cuándo recoger la ropa.</p>
+    <div class="periodo js-periodo"></div>
+    <div id="cargaActual"></div>
+    <h3>Horas afuera y de luz por día</h3>
+    <div class="leyenda"><span><i style="background:var(--series-1)"></i>Afuera</span><span><i style="background:var(--series-2)"></i>Con luz</span></div>
+    <svg id="barrasDias" viewBox="0 0 360 170" role="img" aria-label="Horas afuera y de luz por día"></svg>
+    <h3 id="tituloLinea">Línea del día</h3>
+    <div class="leyenda"><span><i style="background:var(--series-1)"></i>Afuera</span><span><i style="background:var(--neutro)"></i>Bajo techo</span><span><i style="background:var(--series-3)"></i>Lluvia</span></div>
+    <svg id="lineaDia" viewBox="0 0 360 74" role="img" aria-label="Línea del día"></svg>
+    <h3>Cargas secadas</h3>
+    <ul class="lista" id="cargas"></ul>
+    <div class="aviso"><strong>Recomendación</strong><span id="recA"></span></div>
+  </section>
+
+  <!-- B -->
+  <section class="telefono" id="b">
+    <span class="chip js-thing"></span>
+    <h2>Mejor momento para tender</h2>
+    <p class="decision">Decide: a qué hora tender la ropa.</p>
+    <div class="periodo js-periodo"></div>
+    <div class="tiles tres" id="limites"></div>
+    <h3>Días con lluvia a cada hora</h3>
+    <svg id="barrasLluvia" viewBox="0 0 360 160" role="img" aria-label="Días con lluvia por hora"></svg>
+    <h3>Luz promedio a cada hora</h3>
+    <svg id="lineaLuz" viewBox="0 0 360 150" role="img" aria-label="Luz promedio por hora"></svg>
+    <div class="aviso"><strong>Recomendación</strong><span id="recB"></span></div>
+  </section>
+
+  <!-- C -->
+  <section class="telefono" id="c">
+    <span class="chip js-thing"></span>
+    <h2>Protección</h2>
+    <p class="decision">Decide: confiar en el modo automático o ajustar la espera.</p>
+    <div class="periodo js-periodo"></div>
+    <div class="tiles tres" id="protecciones"></div>
+    <h3>Quién movió el tendedero</h3>
+    <svg id="barrasOrigen" viewBox="0 0 360 100" role="img" aria-label="Movimientos por origen"></svg>
+    <h3>Ajustes automáticos de la espera (R4)</h3>
+    <ul class="lista" id="ajustes"></ul>
+    <div class="aviso"><strong>Recomendación</strong><span id="recC"></span></div>
+  </section>
+
+  <!-- D -->
+  <section class="telefono" id="d">
+    <span class="chip js-thing"></span>
+    <h2>Estado del equipo</h2>
+    <p class="decision">Decide: revisar los sensores, el Wi-Fi o el brazo.</p>
+    <div class="periodo js-periodo"></div>
+    <h3>Salud de los sensores</h3>
+    <div class="semaforo" id="salud"></div>
+    <div class="tiles" style="margin-top:10px" id="conexionTiles"></div>
+    <h3>Conexión por día</h3>
+    <svg id="barrasConexion" viewBox="0 0 360 150" role="img" aria-label="Porcentaje conectado por día"></svg>
+    <h3>Movimientos del brazo por día</h3>
+    <svg id="barrasMovimientos" viewBox="0 0 360 150" role="img" aria-label="Movimientos por día"></svg>
+    <h3>Desconexiones más largas</h3>
+    <ul class="lista" id="desconexiones"></ul>
+    <div class="aviso"><strong>Recomendación</strong><span id="recD"></span></div>
+  </section>
+</main>
+<div id="tooltip"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const CLAVE_URL = "tendedero.reportes.url", CLAVE_TOKEN = "tendedero.reportes.token";
+const NOMBRE = { ligera: "Ropa ligera", media: "Ropa media", pesada: "Ropa pesada" };
+const ESTADO = { bien: "Bien", revisar: "Revisar", recalibrar: "Recalibrar", insuficiente: "Datos insuficientes" };
+
+// ------------------------------------------------------------ utilidades de dibujo
+function el(nombre, attrs = {}, padre) {
+  const n = document.createElementNS(NS, nombre);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (padre) padre.appendChild(n);
+  return n;
+}
+function texto(padre, x, y, contenido, attrs = {}) {
+  const t = el("text", { x, y, ...attrs }, padre); t.textContent = contenido; return t;
+}
+function conTooltip(nodo, mensaje) {
+  const tip = $("tooltip");
+  nodo.addEventListener("mousemove", (e) => {
+    tip.textContent = mensaje; tip.style.opacity = 1;
+    tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY - 28 + "px";
+  });
+  nodo.addEventListener("mouseleave", () => { tip.style.opacity = 0; });
+  return nodo;
+}
+function limpiar(svg) { while (svg.firstChild) svg.removeChild(svg.firstChild); return svg; }
+function ejeY(svg, x0, x1, y0, y1, max, pasos, sufijo = "") {
+  for (let i = 0; i <= pasos; i++) {
+    const y = y1 - (y1 - y0) * i / pasos;
+    el("line", { x1: x0, x2: x1, y1: y, y2: y, stroke: "var(--grid)" }, svg);
+    texto(svg, x0 - 4, y + 4, Math.round(max * i / pasos) + sufijo, { "text-anchor": "end" });
+  }
+}
+function fechaCorta(iso) { const [, m, d] = iso.split("-"); return `${d}/${m}`; }
+function fechaHora(iso) { return fechaCorta(iso.slice(0, 10)) + " " + iso.slice(11, 16); }
+function duracion(min) {
+  min = Math.round(min); const h = Math.floor(min / 60), r = min % 60;
+  return h ? (r ? `${h} h ${String(r).padStart(2, "0")} min` : `${h} h`) : `${r} min`;
+}
+function li(lista, fecha, contenido) {
+  const item = document.createElement("li");
+  const f = document.createElement("span"); f.className = "fecha"; f.textContent = fecha;
+  const c = document.createElement("span"); c.textContent = contenido;
+  item.append(f, c); lista.appendChild(item);
+}
+function vacio(lista, mensaje) {
+  lista.replaceChildren(); const item = document.createElement("li");
+  item.className = "vacio"; item.textContent = mensaje; lista.appendChild(item);
+}
+function tile(padre, valor, etiqueta) {
+  const t = document.createElement("div"); t.className = "tile";
+  const v = document.createElement("div"); v.className = "valor"; v.textContent = valor;
+  const e = document.createElement("div"); e.className = "etiqueta"; e.textContent = etiqueta;
+  t.append(v, e); padre.appendChild(t);
+}
+// Barras verticales: series = [{clave, color, nombre}], filas = [{etiqueta, ...valores}]
+function barras(svg, filas, series, { max, sufijo = "", alto = 150, marca } = {}) {
+  limpiar(svg);
+  const x0 = 34, x1 = 356, y0 = 8, y1 = alto - 22;
+  // Sin maximo fijo, se redondea a multiplo de 4 para que las marcas del eje sean enteras.
+  const tope = max ?? Math.ceil(Math.max(1, ...filas.flatMap((f) => series.map((s) => f[s.clave] ?? 0))) / 4) * 4;
+  ejeY(svg, x0, x1, y0, y1, tope, 4, sufijo);
+  const ancho = (x1 - x0) / Math.max(1, filas.length);
+  const cada = Math.ceil(filas.length / 12);
+  filas.forEach((f, i) => {
+    const bw = Math.max(2, (ancho - 4) / series.length);
+    if (marca && marca(i)) el("rect", { x: x0 + i * ancho, y: y0, width: ancho, height: y1 - y0, fill: "var(--surface-2)" }, svg);
+    series.forEach((s, j) => {
+      const v = f[s.clave];
+      if (v == null) return;
+      const h = (y1 - y0) * Math.min(v, tope) / tope;
+      conTooltip(el("rect", { x: x0 + i * ancho + 2 + j * bw, y: y1 - h, width: bw - 1, height: Math.max(h, 0.5),
+                             rx: 2, fill: s.color }, svg), `${f.etiqueta}: ${s.nombre} ${v}${sufijo}`);
+    });
+    if (i % cada === 0) texto(svg, x0 + i * ancho + ancho / 2, y1 + 14, f.etiqueta, { "text-anchor": "middle" });
+  });
+}
+
+// ------------------------------------------------------------ conexion con la Lambda
+function configuracion() {
+  return { url: localStorage.getItem(CLAVE_URL) || "", token: localStorage.getItem(CLAVE_TOKEN) || "" };
+}
+async function pedir(parametros) {
+  const { url, token } = configuracion();
+  if (!url || !token) { const e = new Error("Falta la URL o el token: ábrelos en «Conexión con AWS»."); e.config = true; throw e; }
+  const destino = new URL(url);
+  for (const [k, v] of Object.entries(parametros)) destino.searchParams.set(k, v);
+  let r;
+  try { r = await fetch(destino, { headers: { "x-token": token }, cache: "no-store" }); }
+  catch { throw new Error("No se pudo contactar a la Lambda (revisa la URL, la conexión o el CORS de la Function URL)."); }
+  const cuerpo = await r.json().catch(() => ({}));
+  if (r.status === 401) { const e = new Error("Token incorrecto: revísalo en «Conexión con AWS»."); e.config = true; throw e; }
+  if (!r.ok) throw new Error(cuerpo.error || `La Lambda respondió ${r.status}.`);
+  return cuerpo;
+}
+function estado(mensaje, error = false) { const e = $("estado"); e.textContent = mensaje; e.classList.toggle("error", error); }
+
+function hoyLocal() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+function rango(dias) {
+  const hasta = new Date(hoyLocal() + "T12:00:00"); const desde = new Date(hasta); desde.setDate(desde.getDate() - (dias - 1));
+  $("desde").value = desde.toISOString().slice(0, 10); $("hasta").value = hasta.toISOString().slice(0, 10);
+}
+
+async function cargarTendederos() {
+  estado("Buscando tendederos…");
+  try {
+    const { tendederos } = await pedir({ reporte: "tendederos" });
+    const sel = $("thing"), previo = localStorage.getItem("tendedero.reportes.thing");
+    sel.replaceChildren();
+    for (const d of tendederos) { const o = document.createElement("option"); o.value = o.textContent = d.thingName; sel.appendChild(o); }
+    if (!tendederos.length) { estado("No hay tendederos vinculados todavía.", true); return; }
+    if (tendederos.some((d) => d.thingName === previo)) sel.value = previo;
+    actualizar();
+  } catch (e) {
+    estado(e.message, true); if (e.config) $("conexion").open = true;
+  }
+}
+
+async function actualizar() {
+  const thing = $("thing").value;
+  if (!thing) return;
+  localStorage.setItem("tendedero.reportes.thing", thing);
+  $("actualizar").disabled = true;
+  estado(`Consultando ${thing} del ${fechaCorta($("desde").value)} al ${fechaCorta($("hasta").value)}…`);
+  try {
+    const datos = await pedir({ thing, desde: $("desde").value, hasta: $("hasta").value });
+    dibujar(datos);
+    const d = datos.datos;
+    estado(`Actualizado a las ${datos.generado.slice(11, 16)} · ${d.lecturas} lecturas, ${d.eventos} eventos y ${d.alertas} alertas. Frecuencia de actualización: a pedido (botón Actualizar).`);
+    if (!d.lecturas && !d.eventos) estado("No hay datos de este tendedero en el período elegido. Prueba con otro rango de fechas.", true);
+  } catch (e) {
+    estado(e.message, true); if (e.config) $("conexion").open = true;
+  } finally { $("actualizar").disabled = false; }
+}
+
+// ------------------------------------------------------------ dibujo de los reportes
+function dibujar(r) {
+  $("reportes").hidden = false;
+  document.querySelectorAll(".js-thing").forEach((n) => { n.textContent = r.thing; });
+  const periodo = r.desde === r.hasta ? `Día ${fechaCorta(r.desde)}` : `Del ${fechaCorta(r.desde)} al ${fechaCorta(r.hasta)}`;
+  document.querySelectorAll(".js-periodo").forEach((n) => { n.textContent = `${periodo} · generado ${fechaHora(r.generado)}`; });
+  dibujarSecado(r.secado); dibujarMomento(r.momento); dibujarProteccion(r.proteccion); dibujarEquipo(r.equipo);
+}
+
+function dibujarSecado(a) {
+  const caja = $("cargaActual"); caja.replaceChildren();
+  const c = a.cargaActual;
+  const div = document.createElement("div"); div.className = "secado";
+  if (!c) {
+    div.textContent = "No hay ropa tendida ahora.";
+  } else {
+    div.innerHTML = `<div class="fila"><span class="carga"></span><span class="porcentaje"></span></div>
+      <div class="progreso"><span></span></div><div class="estimado"></div>`;
+    div.querySelector(".carga").textContent = `${NOMBRE[c.tipo]}${c.tendida ? " · tendida a las " + c.tendida : ""}`;
+    div.querySelector(".porcentaje").textContent = c.progreso + " %";
+    div.querySelector(".progreso span").style.width = c.progreso + "%";
+    div.querySelector(".estimado").textContent = c.estado === "seca" ? "Ya está seca."
+      : c.avanza ? `Seca cerca de las ${c.horaEstimada} (faltan ${duracion(c.minutosRestantes)} con la luz de ahora).`
+      : `No avanza: ${c.motivo}.`;
+  }
+  caja.appendChild(div);
+
+  barras($("barrasDias"), a.dias.map((d) => ({ etiqueta: fechaCorta(d.fecha), afuera: d.horasAfuera, luz: d.horasLuz })),
+         [{ clave: "afuera", color: "var(--series-1)", nombre: "afuera" }, { clave: "luz", color: "var(--series-2)", nombre: "con luz" }],
+         { max: 24, sufijo: " h", alto: 170 });
+
+  $("tituloLinea").textContent = `Línea del ${fechaCorta(a.fechaLinea)}`;
+  const svg = limpiar($("lineaDia")), x0 = 10, x1 = 350, y = 18, h = 26, k = (x1 - x0) / 24;
+  el("rect", { x: x0, y, width: x1 - x0, height: h, rx: 6, fill: "var(--surface-2)" }, svg);
+  for (const t of a.linea) {
+    conTooltip(el("rect", { x: x0 + t.desdeH * k, y, width: Math.max(1, (t.hastaH - t.desdeH) * k), height: h,
+                           fill: t.posicion === "expuesto" ? "var(--series-1)" : "var(--neutro)" }, svg),
+               `${t.desde}–${t.hasta} ${t.posicion === "expuesto" ? "afuera" : "bajo techo"}${t.motivo ? " · " + t.motivo : ""}`);
+  }
+  for (const l of a.lluvias) {
+    conTooltip(el("rect", { x: x0 + l.desdeH * k, y: y - 8, width: Math.max(2, (l.hastaH - l.desdeH) * k), height: 5, rx: 2,
+                           fill: "var(--series-3)" }, svg), `Lluvia ${l.desde}–${l.hasta}`);
+  }
+  for (const hora of [0, 6, 12, 18, 24]) texto(svg, x0 + hora * k, y + h + 16, String(hora).padStart(2, "0") + ":00", { "text-anchor": "middle" });
+
+  const lista = $("cargas"); lista.replaceChildren();
+  if (!a.cargas.length) vacio(lista, "Ninguna carga se secó en este período.");
+  for (const c of a.cargas.slice(0, 8)) {
+    li(lista, fechaHora(c.inicio), `${NOMBRE[c.tipo] || c.tipo}: ${duracion(c.minutos)}${c.conLluvia ? " (con lluvia)" : ""}${c.guardadaPorR6 ? " · la guardó al secarse" : ""}`);
+  }
+  $("recA").textContent = a.recomendacion;
+}
+
+function dibujarMomento(b) {
+  const t = $("limites"); t.replaceChildren();
+  for (const tipo of ["ligera", "media", "pesada"]) tile(t, b.horaLimite[tipo] || "—", `última hora para tender ${NOMBRE[tipo].toLowerCase()}`);
+  const f = b.mejorFranja, enFranja = (h) => f && h >= f.desde && h < f.hasta;
+  barras($("barrasLluvia"), b.lluviaPorHora.map((v, h) => ({ etiqueta: String(h).padStart(2, "0"), dias: v })),
+         [{ clave: "dias", color: "var(--series-3)", nombre: "días con lluvia" }],
+         { max: Math.ceil(Math.max(1, b.dias) / 4) * 4, alto: 160, marca: enFranja });
+
+  const svg = limpiar($("lineaLuz")), x0 = 34, x1 = 356, y0 = 8, y1 = 128, k = (x1 - x0) / 23;
+  ejeY(svg, x0, x1, y0, y1, 100, 4, " %");
+  if (f) el("rect", { x: x0 + f.desde * k, y: y0, width: (f.hasta - f.desde - 1) * k, height: y1 - y0, fill: "var(--surface-2)" }, svg);
+  const puntos = b.luzPorHora.map((v, h) => v == null ? null : [x0 + h * k, y1 - (y1 - y0) * v / 100]);
+  let d = "", corte = true;
+  for (const p of puntos) { if (!p) { corte = true; continue; } d += (corte ? "M" : "L") + p.join(","); corte = false; }
+  if (d) el("path", { d, fill: "none", stroke: "var(--series-2)", "stroke-width": 2 }, svg);
+  puntos.forEach((p, h) => p && conTooltip(el("circle", { cx: p[0], cy: p[1], r: 3, fill: "var(--series-2)" }, svg),
+                                           `${String(h).padStart(2, "0")}:00 · luz ${b.luzPorHora[h]} %`));
+  for (const h of [0, 6, 12, 18, 23]) texto(svg, x0 + h * k, y1 + 14, String(h).padStart(2, "0"), { "text-anchor": "middle" });
+  $("recB").textContent = b.recomendacion;
+}
+
+function dibujarProteccion(c) {
+  const t = $("protecciones"); t.replaceChildren();
+  tile(t, c.protecciones.R1, "por lluvia (R1)"); tile(t, c.protecciones.R5, "al anochecer (R5)"); tile(t, c.protecciones.R6, "al secarse (R6)");
+  const svg = limpiar($("barrasOrigen")), filas = [["edge", "El tendedero"], ["nube", "La nube (R2)"], ["voz", "Por voz"]];
+  const max = Math.max(1, ...Object.values(c.porOrigen));
+  filas.forEach(([clave, nombre], i) => {
+    const y = 8 + i * 30, w = 220 * c.porOrigen[clave] / max;
+    texto(svg, 0, y + 14, nombre);
+    conTooltip(el("rect", { x: 100, y, width: Math.max(w, 1), height: 20, rx: 4, fill: "var(--series-1)" }, svg), `${nombre}: ${c.porOrigen[clave]} movimientos`);
+    texto(svg, 106 + w, y + 14, String(c.porOrigen[clave]));
+  });
+  const lista = $("ajustes"); lista.replaceChildren();
+  if (!c.ajustes.length) vacio(lista, "La espera no tuvo que ajustarse.");
+  for (const a of c.ajustes) li(lista, fechaHora(a.fecha), `${a.movimientos} movimientos en una hora: espera de ${a.antes} a ${a.despues} min`);
+  $("recC").textContent = c.recomendacion;
+}
+
+function dibujarEquipo(d) {
+  const salud = $("salud"); salud.replaceChildren();
+  for (const [nombre, sensor] of [["Sensor de agua", d.salud.agua], ["Sensor de luz (LDR)", d.salud.luz]]) {
+    const caja = document.createElement("div"); caja.className = "sensor";
+    caja.innerHTML = `<div class="cabeza"><span></span><span class="luz-estado"></span></div>`;
+    caja.querySelector(".cabeza span").textContent = nombre;
+    const luz = caja.querySelector(".luz-estado"); luz.textContent = ESTADO[sensor.estado]; luz.classList.add("e-" + sensor.estado);
+    const orden = { recalibrar: 0, revisar: 1, insuficiente: 2, bien: 3 };
+    for (const ch of [...sensor.chequeos].sort((x, y) => orden[x.estado] - orden[y.estado])) {
+      const p = document.createElement("div"); p.className = "chequeo";
+      const b = document.createElement("b"); b.textContent = ESTADO[ch.estado] + ": ";
+      p.append(b, ch.mensaje);
+      if (ch.accion && ch.estado !== "bien") { const a = document.createElement("span"); a.className = "accion"; a.textContent = "→ " + ch.accion; p.appendChild(a); }
+      caja.appendChild(p);
+    }
+    salud.appendChild(caja);
+  }
+  const t = $("conexionTiles"); t.replaceChildren();
+  tile(t, d.conectadoPct + " %", "del tiempo conectado"); tile(t, d.cantidadDesconexiones, "desconexiones (> 5 min)");
+  barras($("barrasConexion"), d.conexionPorDia.map((x) => ({ etiqueta: fechaCorta(x.fecha), pct: x.conectadoPct })),
+         [{ clave: "pct", color: "var(--series-3)", nombre: "conectado" }], { max: 100, sufijo: " %" });
+  barras($("barrasMovimientos"), d.movimientosPorDia.map((x) => ({ etiqueta: fechaCorta(x.fecha), n: x.movimientos })),
+         [{ clave: "n", color: "var(--series-1)", nombre: "movimientos" }]);
+  const lista = $("desconexiones"); lista.replaceChildren();
+  if (!d.desconexiones.length) vacio(lista, "Sin desconexiones en este período.");
+  for (const x of d.desconexiones) li(lista, fechaHora(x.inicio), `${duracion(x.minutos)} sin datos${x.alertaR3 ? " · alerta R3" : ""}`);
+  $("recD").textContent = (d.enUsoDesde ? `En uso desde el ${fechaCorta(d.enUsoDesde)}. ` : "") + d.recomendacion;
+}
+
+// ------------------------------------------------------------ eventos
+$("filtros").addEventListener("submit", (e) => { e.preventDefault(); actualizar(); });
+document.querySelectorAll("[data-rango]").forEach((b) => b.addEventListener("click", () => { rango(+b.dataset.rango); actualizar(); }));
+$("guardar").addEventListener("click", () => {
+  localStorage.setItem(CLAVE_URL, $("url").value.trim()); localStorage.setItem(CLAVE_TOKEN, $("token").value);
+  $("conexion").open = false; cargarTendederos();
+});
+$("olvidar").addEventListener("click", () => {
+  localStorage.removeItem(CLAVE_URL); localStorage.removeItem(CLAVE_TOKEN);
+  $("url").value = $("token").value = ""; estado("URL y token borrados de este navegador.");
+});
+
+const { url, token } = configuracion();
+$("url").value = url; $("token").value = token;
+rango(7);
+if (url && token) cargarTendederos(); else { $("conexion").open = true; estado("Escribe la URL de la Lambda de reportes y el token para empezar."); }
+</script>
+</body>
+</html>
