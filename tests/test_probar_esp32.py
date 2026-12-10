@@ -470,6 +470,52 @@ class ProbarEsp32Tests(unittest.TestCase):
         self.assertIn("Alexa", preguntas[0])
         self.assertEqual(filas[("reconexion", "intento 1: aplica la orden pendiente (resguardado)")][0], "PASA")
 
+    def correr_demo(self, demo, *extra):
+        """Corre una prueba de mentira: ejercita --ciclos sin esperar al simulador."""
+        with unittest.mock.patch.dict(probar_esp32.PRUEBAS, {"demo": demo}):
+            a = probar_esp32.argumentos(["--puerto", "SIM", "--salida", self.tmp.name,
+                                         "--sin-eco", *extra, "demo"])
+            esp = Esp32Simulado()
+            res = probar_esp32.ejecutar(a, esp, preguntar=lambda _: "")
+            esp.vivo = False
+        return res, next(Path(self.tmp.name).iterdir())
+
+    def test_ciclos_repite_la_tanda_y_numera_cada_pasada(self):
+        """El proyecto final pide 10 repeticiones: --ciclos las corre solo."""
+        ciclos = []
+
+        def demo(mon, res, a):
+            ciclos.append(res.ciclo)
+            res.agregar("demo", "corre", True)
+
+        res, carpeta = self.correr_demo(demo, "--ciclos", "3")
+        self.assertEqual(ciclos, ["1/3", "2/3", "3/3"])
+        self.assertEqual([p for p, *_ in res.filas],
+                         ["demo (1/3)", "demo (2/3)", "demo (3/3)"])
+        self.assertIn("3 ciclos", (carpeta / "resumen.md").read_text(encoding="utf-8"))
+
+    def test_sin_ciclos_las_filas_no_llevan_numero(self):
+        def demo(mon, res, a):
+            res.agregar("demo", "corre", True)
+
+        res, _ = self.correr_demo(demo)
+        self.assertEqual([p for p, *_ in res.filas], ["demo"])
+
+    def test_un_fallo_en_un_ciclo_no_detiene_los_siguientes(self):
+        """Solo un arranque fallido corta la tanda; lo demás se sigue midiendo."""
+        intentos = []
+
+        def demo(mon, res, a):
+            intentos.append(res.ciclo)
+            if res.ciclo == "2/3":
+                raise probar_esp32.Fallo("sin alerta")
+            res.agregar("demo", "corre", True)
+
+        res, _ = self.correr_demo(demo, "--ciclos", "3")
+        self.assertEqual(intentos, ["1/3", "2/3", "3/3"])
+        self.assertFalse(res.ok())
+        self.assertIn("demo (2/3)", [p for p, *_ in res.filas])
+
     def test_firmware_sin_credenciales_se_informa(self):
         esp = Esp32Simulado()
         esp._arranque = lambda: esp.linea("[P4] Solo ADC. Completar calibracion y secretos locales")

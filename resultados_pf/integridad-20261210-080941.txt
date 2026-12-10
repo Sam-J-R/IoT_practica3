@@ -1,0 +1,28 @@
+# Integridad del almacenamiento por identificador
+
+Verifica: Que cada reporte publicado tenga su lectura en DynamoDB, cruzados por seq
+Comando: -B tools/medir_almacenamiento.py --log C:\IoT_practica3\IoT_practica3\resultados_pf\estabilidad-20261210-055935.csv --dynamo --thing tendedero-inteligente
+Fecha: 2026-12-10 12:09 UTC
+
+------------------------------------------------------------
+
+Traceback (most recent call last):
+  File "C:\IoT_practica3\IoT_practica3\tools\medir_almacenamiento.py", line 301, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "C:\IoT_practica3\IoT_practica3\tools\medir_almacenamiento.py", line 236, in main
+    items = leer_items_dynamo(a.tabla, a.thing, iso(t0), iso(t1 + a.margen))
+  File "C:\IoT_practica3\IoT_practica3\tools\medir_almacenamiento.py", line 91, in leer_items_dynamo
+    r = t.query(**kwargs)
+  File "C:\Users\SAM\AppData\Roaming\Python\Python314\site-packages\boto3\resources\factory.py", line 581, in do_action
+    response = action(self, *args, **kwargs)
+  File "C:\Users\SAM\AppData\Roaming\Python\Python314\site-packages\boto3\resources\action.py", line 88, in __call__
+    response = getattr(parent.meta.client, operation_name)(*args, **params)
+  File "C:\Users\SAM\AppData\Roaming\Python\Python314\site-packages\botocore\client.py", line 606, in _api_call
+    return self._make_api_call(operation_name, kwargs)
+           ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\SAM\AppData\Roaming\Python\Python314\site-packages\botocore\context.py", line 123, in wrapper
+    return func(*args, **kwargs)
+  File "C:\Users\SAM\AppData\Roaming\Python\Python314\site-packages\botocore\client.py", line 1094, in _make_api_call
+    raise error_class(parsed_response, operation_name)
+botocore.exceptions.ClientError: An error occurred (AccessDeniedException) when calling the Query operation: User: arn:aws:iam::231324680239:user/Sam is not authorized to perform: dynamodb:Query on resource: arn:aws:dynamodb:us-east-2:231324680239:table/tendedero_historico because no identity-based policy allows the dynamodb:Query action

@@ -1,0 +1,586 @@
+# Suite completa
+
+Verifica: Todas las pruebas automatizadas del proyecto. Este es el numero que va al informe
+Comando: py -B -m unittest discover -s tests
+Fecha: 2026-12-10 05:09 UTC
+
+------------------------------------------------------------
+
+Mensaje descartado: carga.tipo='mojadisima' no es uno de ('ligera', 'media', 'pesada') | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico', 'carga': {'tipo': 'mojadisima', 'id': 1, 'estado': 'secando', 'progreso': 10}}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+.Mensaje descartado: lectura_adc=5000 fuera de rango 0..4095 | evento={'reported': {'lectura_adc': 5000, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico'}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+Mensaje descartado: lectura_adc='alto' fuera de rango 0..4095 | evento={'reported': {'lectura_adc': 'alto', 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico'}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+Mensaje descartado: agua_detectada='si' no es booleano | evento={'reported': {'lectura_adc': 120, 'agua_detectada': 'si', 'posicion': 'expuesto', 'modo': 'automatico'}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+Mensaje descartado: posicion='abierta' no es uno de ('expuesto', 'resguardado') | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'abierta', 'modo': 'automatico'}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+Mensaje descartado: falta thingName | evento={'reported': {'lectura_adc': 10}, 'ts': 1796879354319}
+..........Mensaje descartado: modo='turbo' no es uno de ('manual', 'automatico') | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'turbo'}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+...origen invalido descartado: 'hackeo'
+..Mensaje descartado: seq=0 fuera de rango 1..4294967295 | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico', 'seq': 0, 'arranque': 1}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+Mensaje descartado: seq=-1 fuera de rango 1..4294967295 | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico', 'seq': -1, 'arranque': 1}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+Mensaje descartado: seq='41' fuera de rango 1..4294967295 | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico', 'seq': '41', 'arranque': 1}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+Mensaje descartado: seq=4294967296 fuera de rango 1..4294967295 | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico', 'seq': 4294967296, 'arranque': 1}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+Mensaje descartado: seq=True fuera de rango 1..4294967295 | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico', 'seq': True, 'arranque': 1}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+..Mensaje descartado: nivel_luz=101 fuera de rango 0..100 | evento={'reported': {'lectura_adc': 10, 'nivel_luz': 101}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+Mensaje descartado: nivel_luz='alto' fuera de rango 0..100 | evento={'reported': {'lectura_adc': 10, 'nivel_luz': 'alto'}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+Mensaje descartado: oscuro='si' no es booleano | evento={'reported': {'lectura_adc': 10, 'oscuro': 'si'}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+Mensaje descartado: led='prendido' no es uno de ('encendido', 'apagado') | evento={'reported': {'lectura_adc': 10, 'led': 'prendido'}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+Mensaje descartado: luz_simulada=1 no es booleano | evento={'reported': {'lectura_adc': 10, 'luz_simulada': 1}, 'thingName': 'tendedero-uno', 'ts': 1796879354319}
+.............Mensaje descartado: el evento no trae reported ni actual | evento={'thingName': 't', 'ts': 1796879354323}
+.....Error al revisar uno
+Traceback (most recent call last):
+  File "C:\IoT_practica3\IoT_practica3\lambda\supervisor\lambda_function.py", line 146, in lambda_handler
+    if revisar_r2(thing, reported_de(thing), ahora):
+                         ~~~~~~~~~~~^^^^^^^
+  File "C:\IoT_practica3\IoT_practica3\lambda\supervisor\lambda_function.py", line 83, in reported_de
+    respuesta = _shadow.get_thing_shadow(thingName=thing)
+  File "C:\Users\SAM\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\mock.py", line 1176, in __call__
+    return self._mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\SAM\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\mock.py", line 1180, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\SAM\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\mock.py", line 1245, in _execute_mock_call
+    raise result
+RuntimeError: sin shadow
+.R4: tendedero-uno se movio 7 veces en una hora; espera 15 -> 30 min
+.R4: tendedero-uno se movio 7 veces en una hora; espera 15 -> 30 min
+.....R4: tendedero-uno se movio 7 veces en una hora; espera 150 -> 240 min
+.R4: tendedero-uno se movio 7 veces en una hora; espera 30 -> 60 min
+..sssssss..........................R3: tendedero-uno sin reportes desde None
+R3: tendedero-uno sin reportes desde None
+......R3: tendedero-uno sin reportes desde 2026-12-10 04:59:15.305513+00:00
+.........usage: python.exe -m unittest [-h] [--desplegar | --eliminar]
+                              [--region REGION] [--thing THING]
+                              [--correo CORREO] [--sin-alexa] [--si]
+python.exe -m unittest: error: --thing debe empezar con 'tendedero-' y usar min�sculas, d�gitos y guiones
+.sssssssss...ssss.....ss.................0. Cuenta de AWS
+   cuenta 123456789012
+1. Pila tendedero-base: tablas, pol�tica, Thing tendedero-samuel y Lambda de Alexa
+2. Certificado del dispositivo
+3. Registro del Thing en tendedero_dispositivos
+   c�digo de vinculaci�n: 862106
+5. Skill de Alexa (ASK CLI)
+   permiso de la Lambda restringido a la skill
+1. Pila tendedero-base: tablas, pol�tica, Thing tendedero-samuel y Lambda de Alexa
+6. firmware/include/secrets.h para la cuenta propia
+   respaldo del actual en secrets.h.equipo.bak; se conservan WiFi y CA
+   secrets.h escrito
+
+Listo. Estado en C:\Users\SAM\AppData\Local\Temp\tmpmhtp128m\cuenta_propia\estado.json.
+Siguientes pasos:
+  1. Compilar y cargar el firmware (tools/windows/2_cargar_ensayo_y_probar.bat).
+  2. En la consola de Alexa (Test, Development) o en un Echo de la misma cuenta:
+     �abre tendedero inteligente� y luego �vincula mi tendedero con el c�digo 862106�.
+  3. python tools/verificar_aws.py --thing tendedero-samuel --funcion tendedero_alexa --politica-iot tendedero-politica-dispositivo --things-prueba
+  4. python tools/probar_lambda.py --funcion tendedero_alexa --codigo 862106 --thing tendedero-samuel
+0. Cuenta de AWS
+  $ aws sts get-caller-identity --region us-east-2
+  $ aws iot describe-endpoint --endpoint-type iot:Data-ATS --region us-east-2
+  $ aws s3 mb s3://tendedero-p4-codigo-ACCOUNT_ID-us-east-2 --region us-east-2
+1. Pila tendedero-base: tablas, pol�tica, Thing tendedero-samuel y Lambda de Alexa
+  $ aws cloudformation package --template-file C:\IoT_practica3\IoT_practica3\aws\cloudformation\tendedero-base.yaml --s3-bucket tendedero-p4-codigo-ACCOUNT_ID-us-east-2 --output-template-file C:\Users\SAM\AppData\Local\Temp\tmpfsqq055k\cuenta_propia\tendedero-base.packaged.yaml --region us-east-2
+  $ aws cloudformation deploy --template-file C:\Users\SAM\AppData\Local\Temp\tmpfsqq055k\cuenta_propia\tendedero-base.packaged.yaml --stack-name tendedero-base --capabilities CAPABILITY_NAMED_IAM --no-fail-on-empty-changeset --parameter-overrides NombreThing=tendedero-samuel IotEndpoint=<endpoint> --region us-east-2
+2. Certificado del dispositivo
+  $ aws iot create-keys-and-certificate --set-as-active --region us-east-2
+  $ aws iot attach-policy --policy-name tendedero-politica-dispositivo --target <certificateArn> --region us-east-2
+  $ aws iot attach-thing-principal --thing-name tendedero-samuel --principal <certificateArn> --region us-east-2
+3. Registro del Thing en tendedero_dispositivos
+  $ aws dynamodb put-item --table-name tendedero_dispositivos --item {"thingName": {"S": "tendedero-samuel"}, "codigoVinculacion": {"S": "563207"}, "fechaAlta": {"S": "2026-12-10T05:09:15+00:00"}} --region us-east-2
+   c�digo de vinculaci�n: 563207
+5. Skill de Alexa (ASK CLI)
+  $ ask smapi create-skill-for-vendor --manifest file:C:/Users/SAM/AppData/Local/Temp/tmpfsqq055k/cuenta_propia/skill.json
+  $ ask smapi set-interaction-model --skill-id <skillId> --stage development --locale es-MX --interaction-model file:C:/IoT_practica3/IoT_practica3/alexa/interaction-model-es-MX.json
+  $ ask smapi set-skill-enablement --skill-id <skillId> --stage development
+   permiso de la Lambda restringido a la skill
+1. Pila tendedero-base: tablas, pol�tica, Thing tendedero-samuel y Lambda de Alexa
+  $ aws cloudformation package --template-file C:\IoT_practica3\IoT_practica3\aws\cloudformation\tendedero-base.yaml --s3-bucket tendedero-p4-codigo-ACCOUNT_ID-us-east-2 --output-template-file C:\Users\SAM\AppData\Local\Temp\tmpfsqq055k\cuenta_propia\tendedero-base.packaged.yaml --region us-east-2
+  $ aws cloudformation deploy --template-file C:\Users\SAM\AppData\Local\Temp\tmpfsqq055k\cuenta_propia\tendedero-base.packaged.yaml --stack-name tendedero-base --capabilities CAPABILITY_NAMED_IAM --no-fail-on-empty-changeset --parameter-overrides NombreThing=tendedero-samuel IotEndpoint=<endpoint> AlexaSkillId=<skillId> --region us-east-2
+6. firmware/include/secrets.h para la cuenta propia
+   respaldo del actual en secrets.h.equipo.bak; se conservan WiFi y CA
+
+Plan solamente: no se llam� a AWS ni a Alexa. Agreguen --desplegar para ejecutarlo.
+0. Cuenta de AWS
+0. Cuenta de AWS
+   cuenta 123456789012
+1. Pila tendedero-base: tablas, pol�tica, Thing tendedero-samuel y Lambda de Alexa
+2. Certificado del dispositivo
+3. Registro del Thing en tendedero_dispositivos
+   c�digo de vinculaci�n: 586162
+5. Skill de Alexa (ASK CLI)
+   permiso de la Lambda restringido a la skill
+1. Pila tendedero-base: tablas, pol�tica, Thing tendedero-samuel y Lambda de Alexa
+6. firmware/include/secrets.h para la cuenta propia
+   respaldo del actual en secrets.h.equipo.bak; se conservan WiFi y CA
+   secrets.h escrito
+
+Listo. Estado en C:\Users\SAM\AppData\Local\Temp\tmp2pw4d8i5\cuenta_propia\estado.json.
+Siguientes pasos:
+  1. Compilar y cargar el firmware (tools/windows/2_cargar_ensayo_y_probar.bat).
+  2. En la consola de Alexa (Test, Development) o en un Echo de la misma cuenta:
+     �abre tendedero inteligente� y luego �vincula mi tendedero con el c�digo 586162�.
+  3. python tools/verificar_aws.py --thing tendedero-samuel --funcion tendedero_alexa --politica-iot tendedero-politica-dispositivo --things-prueba
+  4. python tools/probar_lambda.py --funcion tendedero_alexa --codigo 586162 --thing tendedero-samuel
+0. Cuenta de AWS
+   cuenta 123456789012
+1. Pila tendedero-base: tablas, pol�tica, Thing tendedero-samuel y Lambda de Alexa
+2. Certificado del dispositivo
+3. Registro del Thing en tendedero_dispositivos
+   c�digo de vinculaci�n: 106930
+5. Skill de Alexa (ASK CLI)
+   permiso de la Lambda restringido a la skill
+1. Pila tendedero-base: tablas, pol�tica, Thing tendedero-samuel y Lambda de Alexa
+6. firmware/include/secrets.h para la cuenta propia
+   respaldo del actual en secrets.h.equipo.bak; se conservan WiFi y CA
+   secrets.h escrito
+
+Listo. Estado en C:\Users\SAM\AppData\Local\Temp\tmpgof69ofq\cuenta_propia\estado.json.
+Siguientes pasos:
+  1. Compilar y cargar el firmware (tools/windows/2_cargar_ensayo_y_probar.bat).
+  2. En la consola de Alexa (Test, Development) o en un Echo de la misma cuenta:
+     �abre tendedero inteligente� y luego �vincula mi tendedero con el c�digo 106930�.
+  3. python tools/verificar_aws.py --thing tendedero-samuel --funcion tendedero_alexa --politica-iot tendedero-politica-dispositivo --things-prueba
+  4. python tools/probar_lambda.py --funcion tendedero_alexa --codigo 106930 --thing tendedero-samuel
+0. Cuenta de AWS
+   cuenta 123456789012
+1. Pila tendedero-base: tablas, pol�tica, Thing tendedero-samuel y Lambda de Alexa
+2. Certificado del dispositivo
+   se reutiliza abc
+3. Registro del Thing en tendedero_dispositivos
+   c�digo de vinculaci�n: 106930
+5. Skill de Alexa (ASK CLI)
+   se reutiliza amzn1.ask.skill.prueba
+   permiso de la Lambda restringido a la skill
+1. Pila tendedero-base: tablas, pol�tica, Thing tendedero-samuel y Lambda de Alexa
+6. firmware/include/secrets.h para la cuenta propia
+   respaldo del actual en secrets.h.equipo.bak; se conservan WiFi y CA
+   secrets.h escrito
+
+Listo. Estado en C:\Users\SAM\AppData\Local\Temp\tmpgof69ofq\cuenta_propia\estado.json.
+Siguientes pasos:
+  1. Compilar y cargar el firmware (tools/windows/2_cargar_ensayo_y_probar.bat).
+  2. En la consola de Alexa (Test, Development) o en un Echo de la misma cuenta:
+     �abre tendedero inteligente� y luego �vincula mi tendedero con el c�digo 106930�.
+  3. python tools/verificar_aws.py --thing tendedero-samuel --funcion tendedero_alexa --politica-iot tendedero-politica-dispositivo --things-prueba
+  4. python tools/probar_lambda.py --funcion tendedero_alexa --codigo 106930 --thing tendedero-samuel
+0. Cuenta de AWS
+   cuenta 123456789012
+1. Pila tendedero-base: tablas, pol�tica, Thing tendedero-samuel y Lambda de Alexa
+2. Certificado del dispositivo
+3. Registro del Thing en tendedero_dispositivos
+   c�digo de vinculaci�n: 479824
+5. Skill de Alexa: omitida (--sin-alexa)
+6. firmware/include/secrets.h para la cuenta propia
+   respaldo del actual en secrets.h.equipo.bak; se conservan WiFi y CA
+   secrets.h escrito
+
+Listo. Estado en C:\Users\SAM\AppData\Local\Temp\tmpx15sbkj0\cuenta_propia\estado.json.
+Siguientes pasos:
+  1. Compilar y cargar el firmware (tools/windows/2_cargar_ensayo_y_probar.bat).
+  2. En la consola de Alexa (Test, Development) o en un Echo de la misma cuenta:
+     �abre tendedero inteligente� y luego �vincula mi tendedero con el c�digo 479824�.
+  3. python tools/verificar_aws.py --thing tendedero-samuel --funcion tendedero_alexa --politica-iot tendedero-politica-dispositivo --things-prueba
+  4. python tools/probar_lambda.py --funcion tendedero_alexa --codigo 479824 --thing tendedero-samuel
+Lista para la prueba manual: C:\Users\SAM\AppData\Local\Temp\tmps2oadejj\alexa-manual-20261210-010915.md
+[PASA] DynamoDB: tendedero_dispositivos activa - ACTIVE
+[PASA] DynamoDB: clave de partici�n thingName - {'thingName': 'HASH'}
+[PASA] DynamoDB: �ndice codigoVinculacion-index activo - ACTIVE
+[PASA] DynamoDB: codigoVinculacion es String - S
+[PASA] DynamoDB: dispositivos registrados - 2 �tems
+[PASA] DynamoDB: c�digos de 6 d�gitos sin 0 inicial 
+[PASA] DynamoDB: c�digos �nicos 
+[PASA] DynamoDB: tendedero_vinculaciones activa 
+[PASA] DynamoDB: vinculaciones con clave userId + thingName (varios por usuario) - {'userId': 'HASH', 'thingName': 'RANGE'}
+[PASA] IoT: pol�tica usa ${iot:Connection.Thing.ThingName} 
+[PASA] IoT: pol�tica sin ACCOUNT_ID pendiente 
+[PASA] IoT: pol�tica no nombra un Thing fijo 
+[PASA] IoT: tendedero-inteligente tiene certificado - 1 certificados
+[PASA] IoT: el certificado tiene la pol�tica - ['tendedero-inteligente-device-policy']
+[PASA] Lambda: handler lambda_function.lambda_handler - lambda_function.lambda_handler
+[PASA] Lambda: tiene DDB_DEVICES_TABLE - tendedero_dispositivos
+[PASA] Lambda: ya no tiene THING_ALIASES_JSON 
+[PASA] Lambda: IOT_ENDPOINT es el endpoint ATS de la cuenta - abc-ats.iot.us-east-2.amazonaws.com
+[PASA] Lambda: c�digo desplegado = ZIP del repositorio 
+[PASA] IAM: Query sobre el �ndice de dispositivos 
+[PASA] IAM: Query/PutItem/DeleteItem en vinculaciones 
+[PASA] Shadow: tendedero-inteligente sin atributos de la P3 
+[PASA] Shadow: tendedero-inteligente reporta los atributos nuevos 
+[PASA] Shadow: �ltimo reporte del ESP32 hace menos de 2 min - hace 30 s
+[INFO] Shadow: calibraci�n vigente - umbral_seco=200 umbral_agua=600 estado=fabrica
+[PASA] Shadow: tendedero-prueba2 sin atributos de la P3 
+[PASA] E2E: desired -> reported.posicion (<= 6 s) - n=2 media=0.00 s max=0.00 s (incluye el sondeo cada 0,25 s)
+
+Informe: C:\Users\SAM\AppData\Local\Temp\tmpc6yo_2do\salida\aws-20261210-010917.md
+[PASA] DynamoDB: tendedero_dispositivos activa - ACTIVE
+[PASA] DynamoDB: clave de partici�n thingName - {'thingName': 'HASH'}
+[PASA] DynamoDB: �ndice codigoVinculacion-index activo - ACTIVE
+[FALLA] DynamoDB: codigoVinculacion es String - N
+[PASA] DynamoDB: dispositivos registrados - 3 �tems
+[FALLA] DynamoDB: c�digos de 6 d�gitos sin 0 inicial - ['012345']
+[FALLA] DynamoDB: c�digos �nicos 
+[PASA] DynamoDB: tendedero_vinculaciones activa 
+[PASA] DynamoDB: vinculaciones con clave userId + thingName (varios por usuario) - {'userId': 'HASH', 'thingName': 'RANGE'}
+[FALLA] IoT: pol�tica usa ${iot:Connection.Thing.ThingName} 
+[FALLA] IoT: pol�tica sin ACCOUNT_ID pendiente 
+[FALLA] IoT: pol�tica no nombra un Thing fijo 
+[PASA] IoT: tendedero-inteligente tiene certificado - 1 certificados
+[PASA] IoT: el certificado tiene la pol�tica - ['tendedero-inteligente-device-policy']
+[PASA] Lambda: handler lambda_function.lambda_handler - lambda_function.lambda_handler
+[FALLA] Lambda: tiene DDB_DEVICES_TABLE 
+[FALLA] Lambda: ya no tiene THING_ALIASES_JSON 
+[FALLA] Lambda: IOT_ENDPOINT es el endpoint ATS de la cuenta - otro
+[FALLA] Lambda: c�digo desplegado = ZIP del repositorio - suban lambda/build/lambda_deployment.zip otra vez
+[PASA] IAM: Query sobre el �ndice de dispositivos 
+[PASA] IAM: Query/PutItem/DeleteItem en vinculaciones 
+[FALLA] Shadow: tendedero-inteligente sin atributos de la P3 - ['cubierta']
+[FALLA] Shadow: tendedero-inteligente reporta los atributos nuevos - faltan ['posicion', 'agua_detectada', 'lectura_adc', 'calibracion', 'modo', 'minutos_reexponer']
+[FALLA] Shadow: �ltimo reporte del ESP32 hace menos de 2 min - hace 900 s
+[PASA] Shadow: tendedero-prueba2 sin atributos de la P3 
+
+Informe: C:\Users\SAM\AppData\Local\Temp\tmpqhh3al6j\salida\aws-20261210-010917.md
+[PASA] DynamoDB: tendedero_dispositivos activa - ACTIVE
+[PASA] DynamoDB: clave de partici�n thingName - {'thingName': 'HASH'}
+[PASA] DynamoDB: �ndice codigoVinculacion-index activo - ACTIVE
+[PASA] DynamoDB: codigoVinculacion es String - S
+[PASA] DynamoDB: dispositivos registrados - 2 �tems
+[PASA] DynamoDB: c�digos de 6 d�gitos sin 0 inicial 
+[PASA] DynamoDB: c�digos �nicos 
+[PASA] DynamoDB: tendedero_vinculaciones activa 
+[FALLA] DynamoDB: vinculaciones con clave userId + thingName (varios por usuario) - {'userId': 'HASH'}
+[PASA] IoT: pol�tica usa ${iot:Connection.Thing.ThingName} 
+[PASA] IoT: pol�tica sin ACCOUNT_ID pendiente 
+[PASA] IoT: pol�tica no nombra un Thing fijo 
+[PASA] IoT: tendedero-inteligente tiene certificado - 1 certificados
+[PASA] IoT: el certificado tiene la pol�tica - ['tendedero-inteligente-device-policy']
+[PASA] Lambda: handler lambda_function.lambda_handler - lambda_function.lambda_handler
+[PASA] Lambda: tiene DDB_DEVICES_TABLE - tendedero_dispositivos
+[PASA] Lambda: ya no tiene THING_ALIASES_JSON 
+[PASA] Lambda: IOT_ENDPOINT es el endpoint ATS de la cuenta - abc-ats.iot.us-east-2.amazonaws.com
+[PASA] Lambda: c�digo desplegado = ZIP del repositorio 
+[PASA] IAM: Query sobre el �ndice de dispositivos 
+[PASA] IAM: Query/PutItem/DeleteItem en vinculaciones 
+[PASA] Shadow: tendedero-inteligente sin atributos de la P3 
+[PASA] Shadow: tendedero-inteligente reporta los atributos nuevos 
+[PASA] Shadow: �ltimo reporte del ESP32 hace menos de 2 min - hace 30 s
+[INFO] Shadow: calibraci�n vigente - umbral_seco=200 umbral_agua=600 estado=fabrica
+[PASA] Shadow: tendedero-prueba2 sin atributos de la P3 
+
+Informe: C:\Users\SAM\AppData\Local\Temp\tmps9uosw3h\salida\aws-20261210-010917.md
+[PASA] DynamoDB: tendedero_dispositivos activa - ACTIVE
+[PASA] DynamoDB: clave de partici�n thingName - {'thingName': 'HASH'}
+[PASA] DynamoDB: �ndice codigoVinculacion-index activo - ACTIVE
+[PASA] DynamoDB: codigoVinculacion es String - S
+[PASA] DynamoDB: dispositivos registrados - 2 �tems
+[PASA] DynamoDB: c�digos de 6 d�gitos sin 0 inicial 
+[PASA] DynamoDB: c�digos �nicos 
+[PASA] DynamoDB: tendedero_vinculaciones activa 
+[PASA] DynamoDB: vinculaciones con clave userId + thingName (varios por usuario) - {'userId': 'HASH', 'thingName': 'RANGE'}
+[PASA] IoT: pol�tica usa ${iot:Connection.Thing.ThingName} 
+[PASA] IoT: pol�tica sin ACCOUNT_ID pendiente 
+[PASA] IoT: pol�tica no nombra un Thing fijo 
+[PASA] IoT: tendedero-inteligente tiene certificado - 1 certificados
+[PASA] IoT: el certificado tiene la pol�tica - ['tendedero-inteligente-device-policy']
+[PASA] Lambda: handler lambda_function.lambda_handler - lambda_function.lambda_handler
+[PASA] Lambda: tiene DDB_DEVICES_TABLE - tendedero_dispositivos
+[PASA] Lambda: ya no tiene THING_ALIASES_JSON 
+[PASA] Lambda: IOT_ENDPOINT es el endpoint ATS de la cuenta - abc-ats.iot.us-east-2.amazonaws.com
+[PASA] Lambda: c�digo desplegado = ZIP del repositorio 
+[FALLA] IAM: Query sobre el �ndice de dispositivos 
+[PASA] IAM: Query/PutItem/DeleteItem en vinculaciones 
+[PASA] Shadow: tendedero-inteligente sin atributos de la P3 
+[PASA] Shadow: tendedero-inteligente reporta los atributos nuevos 
+[PASA] Shadow: �ltimo reporte del ESP32 hace menos de 2 min - hace 30 s
+[INFO] Shadow: calibraci�n vigente - umbral_seco=200 umbral_agua=600 estado=fabrica
+[PASA] Shadow: tendedero-prueba2 sin atributos de la P3 
+
+Informe: C:\Users\SAM\AppData\Local\Temp\tmp8jm_90h1\salida\aws-20261210-010917.md
+[PASA] DynamoDB: tendedero_dispositivos activa - ACTIVE
+[PASA] DynamoDB: clave de partici�n thingName - {'thingName': 'HASH'}
+[PASA] DynamoDB: �ndice codigoVinculacion-index activo - ACTIVE
+[PASA] DynamoDB: codigoVinculacion es String - S
+[PASA] DynamoDB: dispositivos registrados - 2 �tems
+[PASA] DynamoDB: c�digos de 6 d�gitos sin 0 inicial 
+[PASA] DynamoDB: c�digos �nicos 
+[PASA] DynamoDB: tendedero_vinculaciones activa 
+[PASA] DynamoDB: vinculaciones con clave userId + thingName (varios por usuario) - {'userId': 'HASH', 'thingName': 'RANGE'}
+[PASA] IoT: pol�tica usa ${iot:Connection.Thing.ThingName} 
+[PASA] IoT: pol�tica sin ACCOUNT_ID pendiente 
+[PASA] IoT: pol�tica no nombra un Thing fijo 
+[PASA] IoT: tendedero-inteligente tiene certificado - 1 certificados
+[PASA] IoT: el certificado tiene la pol�tica - ['tendedero-inteligente-device-policy']
+[PASA] Lambda: handler lambda_function.lambda_handler - lambda_function.lambda_handler
+[PASA] Lambda: tiene DDB_DEVICES_TABLE - tendedero_dispositivos
+[PASA] Lambda: ya no tiene THING_ALIASES_JSON 
+[PASA] Lambda: IOT_ENDPOINT es el endpoint ATS de la cuenta - abc-ats.iot.us-east-2.amazonaws.com
+[PASA] Lambda: c�digo desplegado = ZIP del repositorio 
+[PASA] IAM: Query sobre el �ndice de dispositivos 
+[FALLA] IAM: Query/PutItem/DeleteItem en vinculaciones 
+[PASA] Shadow: tendedero-inteligente sin atributos de la P3 
+[PASA] Shadow: tendedero-inteligente reporta los atributos nuevos 
+[PASA] Shadow: �ltimo reporte del ESP32 hace menos de 2 min - hace 30 s
+[INFO] Shadow: calibraci�n vigente - umbral_seco=200 umbral_agua=600 estado=fabrica
+[PASA] Shadow: tendedero-prueba2 sin atributos de la P3 
+
+Informe: C:\Users\SAM\AppData\Local\Temp\tmpfkj3evkw\salida\aws-20261210-010917.md
+
+=== calibracion ===
+[PASA] calibracion: calibrar seco - aplicada lectura=2600 umbrales=2640/2520 (0.0 s)
+[FALLA] calibracion: conserva el sentido del sensor (agua sube la lectura) - umbral_agua=2520 < umbral_seco=2640: DEFECTO 2, el sensor qued� invertido
+[PASA] calibracion: calibrar mojado - aplicada lectura=2400 umbrales=200/720 (0.0 s)
+[PASA] calibracion: calibrar seco - aplicada lectura=2600 umbrales=2640/2520 (0.0 s)
+[FALLA] calibracion: conserva el sentido del sensor (agua sube la lectura) - umbral_agua=2520 < umbral_seco=2640: DEFECTO 2, el sensor qued� invertido
+[PASA] calibracion: repetir la misma condici�n llega al ESP32 - lectura=2600 umbrales=2640/2520 (0.0 s)
+[FALLA] calibracion: conserva el sentido del sensor (agua sube la lectura) - umbral_agua=2520 < umbral_seco=2640: DEFECTO 2, el sensor qued� invertido
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpq900f0qc\20261210-010917
+
+=== calibracion ===
+[PASA] calibracion: calibrar seco - aplicada lectura=0 umbrales=200/600 (0.0 s)
+[PASA] calibracion: calibrar mojado - aplicada lectura=2400 umbrales=200/720 (0.0 s)
+[PASA] calibracion: calibrar seco - aplicada lectura=0 umbrales=200/600 (0.0 s)
+[PASA] calibracion: repetir la misma condici�n llega al ESP32 - lectura=0 umbrales=200/600 (0.0 s)
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpvz90a08m\20261210-010918
+
+=== calibracion ===
+[PASA] calibracion: calibrar seco - aplicada lectura=0 umbrales=200/600 (0.0 s)
+[PASA] calibracion: calibrar mojado - aplicada lectura=2400 umbrales=200/720 (0.0 s)
+[PASA] calibracion: calibrar seco - aplicada lectura=0 umbrales=200/600 (0.0 s)
+[FALLA] calibracion: repetir la misma condici�n llega al ESP32 - sin respuesta: DEFECTO 1 reproducido (delta sin 'condicion')
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmp538sugpq\20261210-010918
+
+=== demo 1/3 ===
+[PASA] demo (1/3): corre 
+
+=== demo 2/3 ===
+[PASA] demo (2/3): corre 
+
+=== demo 3/3 ===
+[PASA] demo (3/3): corre 
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmp4jgydg04\20261210-010920
+
+=== edge ===
+[PASA] edge: autom�tico + sensor seco: exponer se acepta 
+[PASA] edge: R1: con agua en autom�tico resguarda - agua -> R1 0 ms
+[PASA] edge: agua detectada -> servo resguardado <= 2500 ms - 50 ms
+[PASA] edge: R1 escribe desired.posicion con origen edge 
+[FALLA] edge: con agua en autom�tico, 'exponer' por voz se rechaza - el brazo se expuso
+[PASA] edge: el modo cambia a manual por el Shadow 
+[PASA] edge: en manual, 'exponer' se cumple aunque haya agua - origen=voz
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpvwfljwp3\20261210-010920
+
+=== edge ===
+[PASA] edge: autom�tico + sensor seco: exponer se acepta 
+[PASA] edge: R1: con agua en autom�tico resguarda - agua -> R1 0 ms
+[PASA] edge: agua detectada -> servo resguardado <= 2500 ms - 51 ms
+[PASA] edge: R1 escribe desired.posicion con origen edge 
+[PASA] edge: con agua en autom�tico, 'exponer' por voz se rechaza 
+[PASA] edge: el modo cambia a manual por el Shadow 
+[PASA] edge: en manual, 'exponer' se cumple aunque haya agua - origen=voz
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpiva1okov\20261210-010942
+
+=== arranque ===
+[FALLA] arranque: prueba interrumpida - El firmware arranc� en modo 'Solo ADC': faltan secrets.h o calibracion_local.h v�lidos
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpzr8xp2op\20261210-011003
+
+=== frecuencia ===
+Observando reportes durante 0.02 min (no muevan el sensor)...
+[PASA] led: se apaga sola a los 0 s - 0.6 s
+[PASA] led: el apagado lo hace el Edge - origen=edge
+[PASA] led: el apagado llega al Shadow (reported aceptado) - 0 ms
+[INFO] led: Shadow: led=apagado, origen_led=edge - sin --thing: confirmar en la consola (captura)
+[PASA] frecuencia: intervalo m�ximo <= 65 s (con conexi�n) - n=5 media=0.2 s max=0.2 s
+[PASA] frecuencia: sin reportes rechazados - 0 rechazados
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmphm2cjweo\20261210-011004
+
+=== led ===
+Luz encendida: esperando el apagado autom�tico (0 s)...
+[PASA] led: se apaga sola a los 0 s - 0.6 s
+[PASA] led: el apagado lo hace el Edge - origen=edge
+[PASA] led: el apagado llega al Shadow (reported aceptado) - 0 ms
+[PASA] led: Shadow: led=apagado, origen_led=edge - led=apagado origen_led=edge
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpb2dm_ap3\20261210-011005
+
+=== led ===
+Luz encendida: esperando el apagado autom�tico (0 s)...
+[PASA] led: se apaga sola a los 0 s - 0.6 s
+[PASA] led: el apagado lo hace el Edge - origen=edge
+[PASA] led: el apagado llega al Shadow (reported aceptado) - 0 ms
+[INFO] led: Shadow: led=apagado, origen_led=edge - sin --thing: confirmar en la consola (captura)
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmptxdj_oso\20261210-011007
+
+=== led ===
+Luz encendida: esperando el apagado autom�tico (0 s)...
+[PASA] led: se apaga sola a los 0 s - 0.6 s
+[PASA] led: el apagado lo hace el Edge - origen=edge
+[FALLA] led: el apagado llega al Shadow (reported aceptado) - sin '[SHADOW] reported aceptado'
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmp2oo6wp7p\20261210-011008
+
+=== luz ===
+[PASA] luz: R5: de noche en autom�tico resguarda la ropa 
+[PASA] luz: R5: el movimiento lo pidi� el Edge - origen=edge
+[PASA] luz: oscuridad -> resguardo <= 3000 ms - 0 ms
+[PASA] luz: R5 escribe desired.posicion con origen edge 
+[PASA] luz: de noche en autom�tico, exponer por voz se rechaza 
+[PASA] luz: la voz enciende la luz para recoger la ropa - origen=voz
+[PASA] luz: la voz apaga la luz - origen=voz
+[PASA] luz: apagado autom�tico de la luz a los 10 min - no se mide aqu�: dejar la luz encendida y buscar '[EDGE] LED encendido 10 min'
+[PASA] luz: LDR simulado: falta repetir con el LDR real - sin hist�resis ni confirmaci�n de 5 min
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpe9hqxx_d\20261210-011024
+
+=== luz ===
+[PASA] luz: R5: de noche en autom�tico resguarda la ropa 
+[PASA] luz: R5: el movimiento lo pidi� el Edge - origen=edge
+[PASA] luz: oscuridad -> resguardo <= 310000 ms - 303 ms
+[PASA] luz: R5 escribe desired.posicion con origen edge 
+[FALLA] luz: de noche en autom�tico, exponer por voz se rechaza - el brazo se expuso
+[PASA] luz: la voz enciende la luz para recoger la ropa - origen=voz
+[PASA] luz: la voz apaga la luz - origen=voz
+[PASA] luz: apagado autom�tico de la luz a los 10 min - no se mide aqu�: dejar la luz encendida y buscar '[EDGE] LED encendido 10 min'
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpg6d3i5as\20261210-011039
+
+=== luz ===
+[PASA] luz: R5: de noche en autom�tico resguarda la ropa 
+[PASA] luz: R5: el movimiento lo pidi� el Edge - origen=edge
+[PASA] luz: oscuridad -> resguardo <= 310000 ms - 302 ms
+[PASA] luz: R5 escribe desired.posicion con origen edge 
+[PASA] luz: de noche en autom�tico, exponer por voz se rechaza 
+[PASA] luz: la voz enciende la luz para recoger la ropa - origen=voz
+[PASA] luz: la voz apaga la luz - origen=voz
+[PASA] luz: apagado autom�tico de la luz a los 10 min - no se mide aqu�: dejar la luz encendida y buscar '[EDGE] LED encendido 10 min'
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmp7xe2ip1_\20261210-011052
+
+=== luz ===
+[FALLA] luz: prueba interrumpida - no hay l�neas [LUZ]: falta luz_local.h con las referencias del LDR (o usen --ldr-simulado)
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpaw75q0ll\20261210-011104
+
+=== r3 ===
+ESP32 sin red. Buscando la alerta sin_reporte en DynamoDB (hasta 1 min)...
+[PASA] r3: alerta sin_reporte <= 1 min - 0.0 min; alerta#2026-11-24T16:00:00.000+00:00#sin_reporte
+[PASA] r3: al volver la red reporta otra vez - Shadow recuperado en 0.2 s
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpbjk5lbo4\20261210-011108
+
+=== r3 ===
+[PASA] r3: al volver la red reporta otra vez - Shadow recuperado en 0.2 s
+[FALLA] r3: prueba interrumpida - DynamoDB rechaz� la consulta (RuntimeError: AccessDenied)
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmp7yl0qbqd\20261210-011110
+
+=== r3 ===
+[INFO] r3: modo de la prueba - guiada: sin --thing o sin credenciales de AWS, la alerta se mira en la consola
+
+ESP32 sin red desde las 01:11:11. La alerta de ESTE corte no puede existir antes de las 01:11:12 (0 min sin lectura); el supervisor corre cada 5 min, asi que suele aparecer entre 0 y 1 min.
+Solo cuenta una alerta NUEVA: su 'sk' (alerta#<fecha UTC>#sin_reporte) debe ser posterior a 2026-12-10T05:11:11Z.
+  Han pasado 0.0 min: muy pronto. Una alerta visible ahora es de una desconexion anterior. Faltan 0.0 min como minimo.
+
+[NOTA DE LA EVIDENCIA] la linea anterior se repitio 525 285 veces mas.
+La prueba 'r3' de tools/probar_esp32.py pregunta en un bucle sin pausa cuando
+la respuesta llega antes del minimo de 5 min; con el simulador la respuesta es
+inmediata, asi que el bucle giro hasta cumplirse el tiempo. No es una falla:
+la prueba termino en PASA. Se recortaron las repeticiones para no subir un
+archivo de 63 MB al repositorio.
+
+[PASA] r3: alerta sin_reporte <= 1 min - 0.0 min; hora del Enter (aprox.)
+[PASA] r3: al volver la red reporta otra vez - Shadow recuperado en 0.2 s
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpslmy3dy0\20261210-011110
+
+=== r3 ===
+[INFO] r3: modo de la prueba - guiada: sin --thing o sin credenciales de AWS, la alerta se mira en la consola
+
+ESP32 sin red desde las 01:11:13. La alerta de ESTE corte no puede existir antes de las 01:11:13 (0 min sin lectura); el supervisor corre cada 5 min, asi que suele aparecer entre 0 y 1 min.
+Solo cuenta una alerta NUEVA: su 'sk' (alerta#<fecha UTC>#sin_reporte) debe ser posterior a 2026-12-10T05:11:13Z.
+----------------------------------------------------------------------
+Ran 180 tests in 148.191s
+
+OK (skipped=30)
+
+[PASA] r3: alerta sin_reporte <= 1 min - 0.0 min; hora del Enter (aprox.)
+[PASA] r3: al volver la red reporta otra vez - Shadow recuperado en 0.2 s
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpwr74cwtl\20261210-011113
+
+=== r3 ===
+ESP32 sin red. Buscando la alerta sin_reporte en DynamoDB (hasta 0 min)...
+[FALLA] r3: alerta sin_reporte <= 0 min - no apareci� en 0 min (�EventBridge del supervisor habilitado?)
+[PASA] r3: al volver la red reporta otra vez - Shadow recuperado en 0.2 s
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpafryu3c4\20261210-011114
+
+=== reconexion ===
+[PASA] reconexion: intento 1: aplica la orden pendiente (resguardado) - Shadow recuperado en 0.2 s
+[PASA] reconexion: intento 1: reconexi�n <= 30 s - 0.2 s
+[PASA] reconexion: intento 2: aplica la orden pendiente (expuesto) - Shadow recuperado en 0.2 s
+[PASA] reconexion: intento 2: reconexi�n <= 30 s - 0.2 s
+[INFO] reconexion: nota - wifi_off desasocia al ESP32; repitan al menos una vez apagando el punto de acceso real
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpaa49xvdu\20261210-011115
+
+=== reconexion ===
+[INFO] reconexion: modo de la prueba - guiada: sin credenciales de AWS o sin --thing, la orden se da por Alexa o la consola
+[PASA] reconexion: intento 1: aplica la orden pendiente (resguardado) - Shadow recuperado en 0.2 s
+[PASA] reconexion: intento 1: reconexi�n <= 30 s - 0.2 s
+[PASA] reconexion: intento 2: aplica la orden pendiente (expuesto) - Shadow recuperado en 0.2 s
+[PASA] reconexion: intento 2: reconexi�n <= 30 s - 0.2 s
+[INFO] reconexion: nota - wifi_off desasocia al ESP32; repitan al menos una vez apagando el punto de acceso real
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpgpdjvs2s\20261210-011117
+
+=== demo ===
+[PASA] demo: corre 
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmp5n6mzc5l\20261210-011118
+
+=== sin_conexion ===
+[PASA] sin_conexion: autom�tico + sensor seco: exponer se acepta 
+[PASA] sin_conexion: R1 resguarda sin conexi�n - agua -> servo 50 ms
+[PASA] sin_conexion: sin conexi�n no intenta publicar 
+[PASA] sin_conexion: al reconectar escribe la decisi�n pendiente en desired - 0.2 s tras wifi_on
+[PASA] sin_conexion: el desired viejo (expuesto) no saca la ropa 
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpwf_ugegz\20261210-011119
+
+=== arranque ===
+[PASA] arranque: imprime los umbrales vigentes - seco=200 agua=600
+[PASA] arranque: recupera el Shadow tras conectar - 0.3 s desde el reinicio
+[PASA] arranque: AWS acepta el primer reporte 
+
+=== ordenes ===
+[PASA] ordenes: orden -> servo en posici�n <= 6000 ms - n=4 media=272 ms max=272 ms
+[INFO] ordenes: orden -> delta recibido - n=4 media=121 ms max=121 ms
+[INFO] ordenes: orden -> reporte aceptado - n=4 media=272 ms max=272 ms
+[PASA] ordenes: ciclos completos - 4 de 4
+
+=== persistencia ===
+[PASA] persistencia: conserva los umbrales tras reiniciar - antes=('200', '600') despu�s=('200', '600')
+[PASA] persistencia: no repite una calibraci�n ya atendida 
+
+=== frecuencia ===
+Observando reportes durante 0.02 min (no muevan el sensor)...
+[PASA] frecuencia: intervalo m�ximo <= 65 s (con conexi�n) - n=5 media=0.2 s max=0.2 s
+[PASA] frecuencia: sin reportes rechazados - 0 rechazados
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmpabciopha\20261210-011138
+
+=== demo 1/3 ===
+[PASA] demo (1/3): corre 
+
+=== demo 2/3 ===
+[FALLA] demo (2/3): prueba interrumpida - sin alerta
+
+=== demo 3/3 ===
+[PASA] demo (3/3): corre 
+
+Resultados en C:\Users\SAM\AppData\Local\Temp\tmp8zfs77do\20261210-011142

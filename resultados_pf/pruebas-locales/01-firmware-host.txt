@@ -1,0 +1,13 @@
+# Logica del firmware en la PC
+
+Verifica: Calibracion, ClienteShadow, LogicaEdge (R1/R5) y LogicaRed (portal), compilados con g++ y ejecutados sin ESP32
+Comando: py -B -m unittest tests.test_firmware_host
+Fecha: 2026-12-10 05:06 UTC
+
+------------------------------------------------------------
+
+sssss
+----------------------------------------------------------------------
+Ran 5 tests in 0.000s
+
+OK (skipped=5)
