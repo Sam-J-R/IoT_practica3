@@ -157,6 +157,30 @@ class ReportesTests(unittest.TestCase):
         lluvia, = a["lluvias"]
         self.assertEqual((lluvia["desde"], lluvia["hasta"]), ("11:00", "11:45"))
 
+    def test_sin_lecturas_no_cuenta_horas_de_luz(self):
+        # El ultimo evento previo dice "claro", pero el dia 2 no tiene ninguna lectura.
+        self.aws.table(HIST).query_items = [evento(t(7), "luz", oscuro=False)]
+        codigo, cuerpo = self.pedir(thing=THING, desde="2026-12-02", hasta="2026-12-02")
+        self.assertEqual(codigo, 200, cuerpo)
+        dia, = cuerpo["secado"]["dias"]
+        self.assertFalse(dia["horasLuz"], "sin lecturas no se sabe si hubo luz")
+
+    def test_horas_de_luz_solo_con_lecturas(self):
+        items = [evento(t(7), "luz", oscuro=False)]
+        items += [lectura(t(8) + timedelta(minutes=i), nivel_luz=80, oscuro=False) for i in range(120)]
+        self.aws.table(HIST).query_items = items
+        codigo, cuerpo = self.pedir(thing=THING, desde="2026-12-01", hasta="2026-12-01")
+        dia, = cuerpo["secado"]["dias"]
+        # Solo 08:00-09:59 tiene lecturas: unas 2 h, no las 17 h desde el evento.
+        self.assertAlmostEqual(dia["horasLuz"], 2.0, places=1)
+
+    def test_progreso_fuera_de_rango_se_acota(self):
+        reported = {"posicion": "expuesto", "agua_detectada": False, "oscuro": False, "nivel_luz": 100,
+                    "carga": {"tipo": "ligera", "id": 1001, "estado": "seca", "progreso": 150}}
+        self.assertEqual(self.m["carga_actual"](reported, [], t(10))["progreso"], 100)
+        reported["carga"]["progreso"] = -5
+        self.assertEqual(self.m["carga_actual"](reported, [], t(10))["progreso"], 0)
+
     def test_carga_en_curso_estima_la_hora(self):
         ahora = t(10)
         reported = {"posicion": "expuesto", "agua_detectada": False, "oscuro": False, "nivel_luz": 100,

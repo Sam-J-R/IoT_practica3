@@ -458,6 +458,12 @@ class LambdaTests(unittest.TestCase):
         self.assertIn("Con buen sol le falta una hora,", poco, "singular con una hora")
 
     def test_ya_esta_seca_mi_ropa(self):
+        # La respuesta depende de la hora real: se fija de dia (quedan horas de luz).
+        globales = self.module["estado_secado"].__globals__
+        with patch.dict(globales, {"_minutos_de_luz_hoy": lambda ahora: 300}):
+            self._ya_esta_seca_mi_ropa()
+
+    def _ya_esta_seca_mi_ropa(self):
         self.ask("A", "VincularThingIntent", codigo="111111")
         shadow = self.shadows["tendedero-uno"]
         shadow["reported"] = {"posicion": "expuesto", "modo": "automatico"}

@@ -240,6 +240,26 @@ def tramos(eventos, cambio, campo, inicio, fin, previos):
     return resultado
 
 
+def sin_huecos(tramos_, huecos):
+    """Los mismos tramos, pero con valor None donde no hubo lecturas.
+
+    Sirve para la luz: sin lecturas no se sabe si fue de dia o de noche, aunque el
+    ultimo evento dijera "claro". La posicion no se corta: el brazo no se mueve solo.
+    """
+    resultado = []
+    for a, b, valor, item in tramos_:
+        cortes = sorted((max(h0, a), min(h1, b)) for h0, h1 in huecos if h0 < b and h1 > a)
+        desde = a
+        for h0, h1 in cortes:
+            if h0 > desde:
+                resultado.append((desde, h0, valor, item))
+            resultado.append((max(desde, h0), h1, None, None))
+            desde = max(desde, h1)
+        if b > desde:
+            resultado.append((desde, b, valor, item))
+    return resultado
+
+
 def horas_con(tramos_, valor, desde, hasta):
     return sum(solape(a, b, desde, hasta) for a, b, v, _ in tramos_ if v == valor) / 3600
 
@@ -353,7 +373,8 @@ def carga_actual(reported, eventos, ahora, perfil=None):
     carga = reported.get("carga")
     if not isinstance(carga, dict) or carga.get("tipo") not in MINUTOS_SECADO:
         return None
-    progreso = num(carga.get("progreso"), 0)
+    # El Shadow acepta cualquier valor: se acota como lo hace el almacenamiento.
+    progreso = min(100, max(0, num(carga.get("progreso"), 0)))
     tipo = carga["tipo"]
     tendida = None
     for momento, evento in eventos:
@@ -392,10 +413,13 @@ def carga_actual(reported, eventos, ahora, perfil=None):
     return resultado
 
 
-def reporte_secado(eventos, previos, shadow, inicio, fin, ahora, perfil=None):
+def reporte_secado(eventos, previos, shadow, inicio, fin, ahora, perfil=None, lecturas=None):
     reported = shadow.get("reported", {})
     posiciones = tramos(eventos, "posicion", "posicion", inicio, fin, previos)
     luz = tramos(eventos, "luz", "oscuro", inicio, fin, previos)
+    if lecturas is not None:
+        # Las horas con luz solo cuentan mientras hubo lecturas que lo confirmen.
+        luz = sin_huecos(luz, desconexiones([f for f, _ in con_fecha(lecturas)], inicio, fin))
     lluvias = tramos(eventos, "agua", "agua_detectada", inicio, fin, previos)
     hay_luz = any(v is not None for _, _, v, _ in luz)
 
@@ -862,7 +886,7 @@ def reportes(thing, fecha_alta, inicio, fin, ahora):
         "hasta": local(fin - timedelta(seconds=1)).date().isoformat(),
         "generado": local(ahora).isoformat(timespec="seconds"),
         "datos": {"eventos": len(eventos_items), "lecturas": len(lecturas), "alertas": len(alertas)},
-        "secado": reporte_secado(eventos, previos, shadow, inicio, fin, ahora, perfil),
+        "secado": reporte_secado(eventos, previos, shadow, inicio, fin, ahora, perfil, lecturas),
         "momento": reporte_momento(lecturas, eventos, previos, inicio, fin),
         "proteccion": reporte_proteccion(eventos, alertas, reported),
         "equipo": reporte_equipo(lecturas, eventos, alertas, inicio, fin, fecha_alta, reported, ahora),
