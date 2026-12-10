@@ -299,6 +299,10 @@ async function cargarTendederos() {
   estado("Buscando tendederos…");
   try {
     const { tendederos } = await pedir({ reporte: "tendederos" });
+    if (!Array.isArray(tendederos)) {
+      throw new Error("La URL responde, pero no con la Lambda de reportes. Revisa que el código de " +
+                      "lambda/reportes/lambda_function.py esté pegado en tendedero_reportes y que hayas pulsado Deploy.");
+    }
     const sel = $("thing"), previo = localStorage.getItem("tendedero.reportes.thing");
     sel.replaceChildren();
     for (const d of tendederos) { const o = document.createElement("option"); o.value = o.textContent = d.thingName; sel.appendChild(o); }

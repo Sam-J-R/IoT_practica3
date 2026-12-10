@@ -1,6 +1,6 @@
 # Conexiones del proyecto final: pulsador del portal Wi-Fi (RF16)
 
-Amplía [CONEXIONES.md](CONEXIONES.md) (sensor de agua en GPIO34 y servo en GPIO26) y [CONEXIONES_P4.md](CONEXIONES_P4.md) (LDR en GPIO35 y LED en GPIO27), que no cambian. Se agrega un pulsador que abre el portal cautivo para configurar el Wi-Fi sin reprogramar el ESP32.
+Amplía [CONEXIONES.md](CONEXIONES.md) (sensor de agua en GPIO34 y servo en GPIO26) y [CONEXIONES_P4.md](CONEXIONES_P4.md) (LDR en GPIO35 y LED en GPIO27), que no cambian. Se agrega un pulsador que abre el portal cautivo para configurar el Wi-Fi sin reprogramar el ESP32. El armado completo y el diagrama del circuito están en [GUIA_ENSAMBLE.md](GUIA_ENSAMBLE.md).
 
 ## Pulsador en GPIO33
 

@@ -53,7 +53,7 @@ pio run -d firmware -e tendedero_shadow -t upload
 pio device monitor -d firmware -b 115200
 ```
 
-Conexiones y procedimiento reproducible: [hardware/CONEXIONES.md](hardware/CONEXIONES.md), [CONEXIONES_P4.md](hardware/CONEXIONES_P4.md) (LDR y LED), [CONEXIONES_FINAL.md](hardware/CONEXIONES_FINAL.md) (pulsador del portal) y [hardware/ENSAYO_BANCO.md](hardware/ENSAYO_BANCO.md). [Esquema del circuito](hardware/circuito.svg) y [foto del montaje](referencias/montaje.jpg). El servo se alimenta desde VIN (5 V del USB) con GND común; no desde un GPIO ni desde 3V3.
+**Armado completo, con el diagrama del circuito final: [hardware/GUIA_ENSAMBLE.md](hardware/GUIA_ENSAMBLE.md).** Conexiones y procedimiento reproducible: [hardware/CONEXIONES.md](hardware/CONEXIONES.md), [CONEXIONES_P4.md](hardware/CONEXIONES_P4.md) (LDR y LED), [CONEXIONES_FINAL.md](hardware/CONEXIONES_FINAL.md) (pulsador del portal) y [hardware/ENSAYO_BANCO.md](hardware/ENSAYO_BANCO.md). [Esquema del circuito](hardware/circuito.svg) y [foto del montaje](referencias/montaje.jpg). El servo se alimenta desde VIN (5 V del USB) con GND común; no desde un GPIO ni desde 3V3.
 
 ## Backend y Skill
 
