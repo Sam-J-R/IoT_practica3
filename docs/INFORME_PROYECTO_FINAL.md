@@ -69,7 +69,7 @@ Todos los componentes funcionan a 3,3–5 V (≤ 12 V DC). No se usa sensor ultr
 | **RF16** | **Portal cautivo con WiFiManager, credenciales persistentes y mecanismo documentado de reapertura** | `PortalWifi`, `LogicaRed`, pulsador en GPIO33 | Verificado · §4.6 |
 | **RF17** | **Reportes implementados con datos reales de DynamoDB, con filtro por *Thing* y rango de fechas** | Lambda `tendedero_reportes` + `reportes/index.html` | **Cumple** · 8 capturas con datos reales en `docs/final/reportes/` · §4.7 |
 | **RF18** | **Flujo de datos documentado y automatizado desde DynamoDB hasta los reportes, con su frecuencia** | Function URL de solo lectura; frecuencia: a pedido | Verificado · §3.4 |
-| **RF19** | **Atender las observaciones de la revisión de la práctica 4** | §6 | Verificado · §6 |
+| **RF19** | **Atender las observaciones de la revisión de la práctica 4** | §6, contra [Revision_P4_Grupo_6.md](https://github.com/emarin-git/2026_2_SIS-234/blob/1dd957d195f3c737f68e93099fcca41f4c856d9a/Pr%C3%A1ctica%204/Revision_P4_Grupo_6.md) | **Parcial** · 6 de 13 atendidas, 2 parciales, 5 no atendidas · §6.4 |
 
 RF15 (diseño de reportes) queda reemplazado por RF17, como indica el enunciado.
 
@@ -905,20 +905,56 @@ Los cuatro están implementados y **corrieron contra los datos reales del protot
 
 ## 6. Atención de las observaciones de la práctica 4 (RF19)
 
-Las observaciones de las revisiones de la práctica 4 que el enunciado recoge en su §2.2, y qué se hizo con cada una:
+**Fuente:** [Revision_P4_Grupo_6.md](https://github.com/emarin-git/2026_2_SIS-234/blob/1dd957d195f3c737f68e93099fcca41f4c856d9a/Pr%C3%A1ctica%204/Revision_P4_Grupo_6.md) del repositorio de la asignatura. La práctica 4 obtuvo 15/16 (93,75): cuatros en diseño, implementación y resultados, y **3/4 en Pruebas y validaciones**. Todas las observaciones que bajaron el nivel están en ese criterio, así que son las que esta sección atiende primero.
 
-| # | Observación de la revisión | Acción realizada | Evidencia |
+### 6.1 Observaciones que bajaron el nivel (§3.3 de la revisión)
+
+| # | Observación textual de la revisión | Acción realizada | Estado | Evidencia |
+|---|---|---|---|---|
+| 1 | «**Las reglas automáticas se midieron una sola vez:** R1 (1088 ms), R5 (228.6 s), R2 (51 s) y R3 (5.1 min)… El archivo de R2 llama "Media" a un valor de una sola corrida» | Se agregó `--ciclos N` a `tools/probar_esp32.py`, que repite toda la tanda y numera cada pasada, con 3 pruebas que lo cubren. Se aplicó a las mediciones de publicación, latencia y frecuencia: **n = 219**. **Pero la tanda de 10 ciclos de las reglas se perdió** por cargar el perfil de firmware equivocado, así que los tiempos de R1, R5, R6 y R3 siguen sin repetición | **No atendida** en lo que importa: los tiempos de las reglas siguen sin 10 repeticiones | `tools/probar_esp32.py` · `tests/test_probar_esp32.py` · §4.4 · §4.10 |
+| 2 | «**La integridad no se contó uno a uno.** …"Reportes aceptados por AWS (log): 38 · Lecturas en DynamoDB: 39 · Aviso: hay más lecturas que reportes aceptados"… El informe presenta "100 %" sin mencionar ese aviso» | Se agregaron **`seq`** (contador por arranque) y **`arranque`** (identificador de sesión) **dentro de `reported`**, porque las reglas seleccionan solo `state.reported` y no reenvían el `clientToken`. `tools/medir_almacenamiento.py` se reescribió para cruzar **por identificador**, y además detecta duplicados y cuenta las lecturas que llegaron sin `seq`. El cruce ESP32 ↔ IoT Core dio **219/219 = 100 %** sobre 6 h 52 min, no 16 min. El `seq` llega efectivamente a la tabla | **Atendida en el diseño; el cruce contra DynamoDB no se ejecutó** por un permiso IAM del usuario | §2.7 · §2.11 · §4.3 · §4.5 · `docs/final/aws/04` |
+| 3 | «**Leer las advertencias de las propias herramientas.** El script de almacenamiento avisó que la ventana o el log estaban incompletos, y el informe no lo menciona» | `tools/pruebas_pf.py` ahora **avisa explícitamente** si el cruce se hizo por hora en lugar de por identificador. Y este informe reporta las advertencias en lugar de ocultarlas: §4.9 lista los 7 errores encontrados, cuatro de ellos **sin resolver**, y §4.3 declara el reinicio no provocado y las 34 líneas de serial corruptas que nadie pidió | **Atendida** | §4.3 · §4.9 · `tools/pruebas_pf.py` |
+| 4 | «**La exactitud del sensor queda en el límite:** 19/20 (5.0 %) frente a una meta de ≤ 5 %, con 20 muestras» | No se repitió la prueba de exactitud en el proyecto final. El dato de P4 se arrastra tal cual y se declara **Parcial** en §1.4, no «cumple» | **No atendida** | §1.4 |
+| 5 | «**R4 solo se probó desde la consola y en el caso negativo** (3 movimientos, no actúa). No se verificó que duplique la espera al superar 6 movimientos» | Se cubrió el **caso positivo** con pruebas automatizadas: `test_duplica_la_espera_al_superar_el_limite`, más el tope de 240, el no duplicar dos veces en la misma hora, y el conteo del movimiento aún no guardado. Sobre el sistema real, el reporte C registra 0 ajustes porque no se alcanzó el umbral | **Atendida en pruebas automatizadas**; sin provocación en la cuenta real | `tests/p4/test_logica.py` líneas 41–88 · `docs/final/reportes/03-proteccion.jpg` |
+
+### 6.2 Recomendaciones para próximas entregas (§4 de la revisión)
+
+| # | Recomendación | Acción realizada | Estado |
 |---|---|---|---|
-| 1 | **Cada medición de tiempo debe repetirse al menos 10 veces** e informar media y máximo; una corrida no verifica nada | Se agregó `--ciclos N` a `tools/probar_esp32.py`, que repite toda la tanda y numera cada pasada. Las mediciones de publicación, latencia y frecuencia se informan con n = 219. **Parcialmente atendida:** arranque y persistencia quedaron en n = 7, y R1/R5/R3 en n = 0 (§4.4) | `tools/probar_esp32.py` · `tests/test_probar_esp32.py` (3 pruebas de `--ciclos`) · §4.3 · §4.10 |
-| 2 | **La integridad del almacenamiento se mide por identificador**, cruzando uno a uno, no comparando cantidades | Se agregaron `seq` (contador por arranque) y `arranque` (identificador de sesión) **dentro de `reported`**, porque las reglas no reenvían el `clientToken`. `tools/medir_almacenamiento.py` se reescribió para cruzar por identificador y además detectar duplicados y lecturas sin `seq`. El cruce ESP32 ↔ IoT Core dio 219/219. **El cruce contra DynamoDB quedó No verificado** por un permiso IAM (§4.5) | §2.7 · §2.11 · §4.3 · `tools/medir_almacenamiento.py` · `02-lambdas.txt` |
-| 3 | **Las mediciones se hacen con el objeto físico**, no con un *Thing* simulado; lo no medido se declara "No verificado" | Las 219 mediciones de §4.3 son del ESP32 real contra la cuenta real de AWS. Lo que no se midió está marcado **No verificado** en §1.4, §4.4, §4.5 y §4.7, nunca como aprobado | §4.3 · §1.4 |
-| 4 | **Las evidencias se suben al repositorio** antes de la entrega | `resultados_pf/` contiene los dos registros de serial crudos, los seis archivos de pruebas, el análisis de RNF, el costo y 13 planillas, con índice en `00-INDICE.md`. Los dos archivos de 63 MB se recortaron para que el repositorio sea clonable (§4.9 #4) | `resultados_pf/` |
-| 5 | **Aplicar mínimo privilegio** a la política de IoT, a los roles IAM y al acceso a datos de los reportes | Una política por Lambda en `aws/iam/`, cada una con sus acciones y ARN. La política de IoT usa `${iot:Connection.Thing.ThingName}`. La Lambda de reportes es de solo lectura y la página nunca ve credenciales de AWS | §3.3 · `aws/iam/` |
-| 6 | **El informe debe describir lo que realmente se implementó y midió**, sin notas pendientes | Este informe distingue Verificado / Parcial / No verificado en cada requerimiento, y la sección 4.9 lista los siete errores encontrados, incluidos los cuatro sin resolver | Todo el informe |
+| 6 | «Repetir las mediciones de las reglas automáticas al menos 5–10 veces e informar la media y el máximo» | Igual que la observación 1: la herramienta está (`--ciclos`), la corrida no | **No atendida** |
+| 7 | «Contar la integridad por identificador, no por cantidad» | Igual que la observación 2: `seq` + `arranque`, herramienta reescrita, 219/219 en el tramo medible | **Atendida parcialmente** |
+| 8 | «Leer las advertencias de las propias herramientas» | Igual que la observación 3 | **Atendida** |
+| 9 | «**No depender de un merge de último minuto.** Revertir un PR el 22-Nov y volver a aplicarlo 7 minutos antes del cierre puso en riesgo que el repositorio respaldara el informe» | **Se repitió el patrón.** El trabajo del proyecto final quedó en la rama `proyecto-final` mientras `main` seguía en el commit de la práctica 4, y este informe se escribió el día de la entrega | **No atendida** |
+| 10 | «Quitar `lambda_deployment_p3.zip` del repositorio y agregar `*.zip` al `.gitignore`» | Hecho: el binario de 2,5 MB se eliminó y `*.zip` está en `.gitignore` | **Atendida** |
 
-> Si la revisión individual del grupo 6 incluyó observaciones adicionales a las recogidas en §2.2 del enunciado, deben agregarse a esta tabla antes de la defensa con su acción y evidencia.
+### 6.3 Observaciones menores (§3.2 y §3.4 de la revisión)
 
----
+| # | Observación | Acción realizada | Estado |
+|---|---|---|---|
+| 11 | «Los fragmentos clave se describen en viñetas, sin enlaces a las líneas exactas del código» | Este informe enlaza archivos y secciones, y cita constantes por su nombre (`SECADO_MINUTOS_LIGERA`, `PORTAL_ESPERA_SIN_RED_MS`), pero **sigue sin enlazar líneas exactas** | **No atendida** |
+| 12 | «La Lambda supervisor usa `Scan` sobre la tabla de dispositivos… conviene mencionarlo como límite de escala» | Mencionado: el supervisor y la Lambda de reportes recorren `tendedero_dispositivos` con `Scan`. Con pocos tendederos es correcto; a partir de unas decenas conviene un GSI o paginar. Está en §8 junto al límite de las reglas disparadas | **Atendida** |
+| 13 | «El informe es más compacto que la documentación que lo respalda. Muchos resultados remiten a archivos de `resultados_p4/` sin discutirlos en el texto» | Este informe discute los números en el texto: §4.3 trae las tablas de latencia, arranque y estado de los sensores; §4.10 analiza el alcance estadístico de cada medición; §4.9 explica cada error. No se remite a un archivo sin decir qué dice | **Atendida** |
+
+### 6.4 Balance honesto de RF19
+
+De las 13 observaciones: **6 atendidas**, **2 atendidas parcialmente** y **5 no atendidas**.
+
+Las tres no atendidas que importan son las mismas tres cosas: **los tiempos de las reglas sin repetir** (observaciones 1 y 6), **la exactitud del sensor sin repetir** (4) y **el trabajo concentrado en el último día** (9). Las dos primeras se destraban con un comando; la tercera es de proceso y no tiene arreglo retroactivo.
+
+La revisión de P4 bajó el criterio de Pruebas a 3/4 exactamente por las observaciones 1 y 2. En este proyecto final, la 2 está resuelta en el diseño —que era lo difícil, porque exigió entender que el `clientToken` no viaja en las reglas— y la 1 sigue abierta. Es la única razón por la que el criterio de Pruebas tampoco llega a 4 esta vez, y el informe no pretende otra cosa.
+
+### 6.5 Preparación para la defensa individual (§5 de la revisión)
+
+La revisión indicó que cada integrante debe poder explicar las partes de los otros. Lo que pidió explícitamente, con dónde está en este informe:
+
+| Integrante | Lo que la revisión pide que explique | Dónde está |
+|---|---|---|
+| Samuel | Por qué R2 y R3 están en una Lambda programada y R4 en una disparada por regla; cómo decide R2 que debe exponer (incluido `origen = edge`); cómo evita R4 la carrera con la Lambda de almacenamiento; qué permisos tiene cada rol | §2.8, §2.9, §3.3 |
+| María | Por qué `LogicaEdge` usa funciones puras; cómo se confirma la noche durante 5 min; qué hace el ESP32 al reconectar si R1 actuó sin red; el defecto de `WL_IDLE_STATUS` y su corrección; cómo se calibra el sensor desde Alexa | §2.4, §2.9, §2.11 |
+| Katherine | El modelo de DynamoDB (prefijos de `sk`, TTL distinto por tipo, GSI de códigos), las reglas que usan `update/documents` y el cálculo del costo | §2.12, §2.13, §4.8 |
+| Los tres | Por qué el ESP32 escribe en `desired` las decisiones del Edge y qué problema evita; por qué el script dio 39 lecturas para 38 reportes y qué implica para el 100 %; el divisor del LDR, por qué los dos sensores van al ADC1 y la alimentación del servo desde VIN; cómo resuelve la skill cuál tendedero usar | §2.9, §4.5, §1.2, §2.3, §2.14 |
+
+Sobre el «39 lecturas para 38 reportes» de P4, que la revisión marca como pregunta de defensa: la causa está explicada en el informe de la práctica 4 —la lectura 39 correspondía a un reporte posterior al cierre del log— y la solución estructural es la de la observación 2: con `seq` dentro de `reported` ya no hace falta que las ventanas coincidan, porque cada ítem se empareja con su reporte por identificador y no por conteo.
 
 ## 7. Conclusiones
 
@@ -949,7 +985,8 @@ Las observaciones de las revisiones de la práctica 4 que el enunciado recoge en
 6. **Alimentación autónoma del servo.** La maqueta usa los 5 V de la placa por USB. Para un tendedero de patio hacen falta 7,5–9 V de entrada a un regulador de 5 V con disipador, o mejor un regulador conmutado (menos pérdida que el lineal, que disiparía ~0,8 W), y un condensador grande junto al servo para los picos de arranque.
 7. **Reducir las reglas disparadas antes de agregar un segundo tendedero.** Con el 52,6 % de la capa gratuita gastado por un solo objeto, dos lo pasan. La vía más directa es que `tendedero_lecturas` y `tendedero_cambios` compartan una sola regla, o filtrar en el SQL las lecturas de respaldo que no cambian nada.
 8. **Protección física del sensor de lluvia.** La ventana donde quedó saturado en 4095 (§4.3) es exactamente lo que pasaría con suciedad acumulada, y el semáforo de salud del reporte D está pensado para avisarlo antes de que R1 deje de funcionar. Conviene cerrar el ciclo: que la alerta llegue por voz, no solo al reporte.
-9. **Rotar el token de los reportes** y considerar firmar las peticiones, si la página se publica fuera de la red local.
+9. **Cambiar el `Scan` de `tendedero_dispositivos` por un acceso paginado o un GSI** antes de pasar de unas decenas de tendederos. Lo usan la Lambda del supervisor y la de reportes para recorrer los equipos registrados: con uno o dos es gratis y correcto, pero crece con la tabla y no con el resultado. Lo señaló la revisión de la práctica 4 (§6.3, observación 12).
+10. **Rotar el token de los reportes** y considerar firmar las peticiones, si la página se publica fuera de la red local.
 
 ---
 
