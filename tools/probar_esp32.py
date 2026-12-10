@@ -196,8 +196,11 @@ class Monitor:
 class Resultados:
     def __init__(self):
         self.filas = []  # (prueba, verificación, resultado, detalle)
+        self.ciclo = ""  # "3/10" cuando la tanda se repite con --ciclos
 
     def agregar(self, prueba, verificacion, ok, detalle=""):
+        if self.ciclo:
+            prueba = f"{prueba} ({self.ciclo})"
         estado = {True: "PASA", False: "FALLA", None: "INFO"}[ok]
         self.filas.append((prueba, verificacion, estado, detalle))
         print(f"[{estado}] {prueba}: {verificacion} {('- ' + detalle) if detalle else ''}")
@@ -808,6 +811,9 @@ def argumentos(argv=None):
     ap.add_argument("--minutos", type=float, default=5.0, help="ventana de la prueba de frecuencia")
     ap.add_argument("--observaciones", type=int, default=20)
     ap.add_argument("--repeticiones", type=int, default=3)
+    ap.add_argument("--ciclos", type=int, default=1,
+                    help="repetir toda la tanda N veces en la misma sesión "
+                         "(el proyecto final pide 10 repeticiones por medición)")
     ap.add_argument("--segundos-sin-red", type=float, default=20.0)
     ap.add_argument("--espera-corte", type=float, default=3.0, help="segundos tras wifi_off antes de dejar la orden")
     ap.add_argument("--thing")
@@ -846,28 +852,42 @@ def ejecutar(a, puerto, preguntar=input, cliente_shadow=None):
     mon = Monitor(puerto, carpeta / "log.csv", eco=not a.sin_eco)
     res = Resultados()
     nombres = [n for p in a.pruebas for n in (TODO if p == "todo" else [p])]
+    # El proyecto final pide al menos 10 repeticiones de cada medición de
+    # tiempo. Con --ciclos la tanda se repite sola, en la misma sesión y el
+    # mismo log: es la única forma de medir R5 y R3, que son casi toda espera,
+    # sin pasar la noche frente a la consola.
+    ciclos = max(1, getattr(a, "ciclos", 1))
+    interrumpir = False
     try:
         time.sleep(0.5)
-        for nombre in nombres:
-            print(f"\n=== {nombre} ===")
-            mon.marca(f"prueba {nombre}")
-            try:
-                if nombre in GUIADAS:
-                    PRUEBAS[nombre](mon, res, a, preguntar=preguntar)
-                elif nombre == "reconexion":
-                    PRUEBAS[nombre](mon, res, a, cliente_shadow=cliente_shadow, preguntar=preguntar)
-                elif nombre in ("led", "frecuencia"):
-                    PRUEBAS[nombre](mon, res, a, cliente_shadow=cliente_shadow)
-                else:
-                    PRUEBAS[nombre](mon, res, a)
-            except Fallo as exc:
-                res.agregar(nombre, "prueba interrumpida", False, str(exc))
-                if nombre == "arranque":
-                    break
+        for ciclo in range(1, ciclos + 1):
+            res.ciclo = f"{ciclo}/{ciclos}" if ciclos > 1 else ""
+            for nombre in nombres:
+                etiqueta = nombre if ciclos == 1 else f"{nombre} {ciclo}/{ciclos}"
+                print(f"\n=== {etiqueta} ===")
+                mon.marca(f"prueba {etiqueta}")
+                try:
+                    if nombre in GUIADAS:
+                        PRUEBAS[nombre](mon, res, a, preguntar=preguntar)
+                    elif nombre == "reconexion":
+                        PRUEBAS[nombre](mon, res, a, cliente_shadow=cliente_shadow, preguntar=preguntar)
+                    elif nombre in ("led", "frecuencia"):
+                        PRUEBAS[nombre](mon, res, a, cliente_shadow=cliente_shadow)
+                    else:
+                        PRUEBAS[nombre](mon, res, a)
+                except Fallo as exc:
+                    res.agregar(nombre, "prueba interrumpida", False, str(exc))
+                    if nombre == "arranque":
+                        interrumpir = True
+                        break
+            if interrumpir:
+                break
     finally:
+        res.ciclo = ""
         mon.cerrar()
+    veces = "" if ciclos == 1 else f" · {ciclos} ciclos"
     texto = (f"# Pruebas del ESP32 — {datetime.now():%Y-%m-%d %H:%M}\n\n"
-             f"Puerto: `{a.puerto}` · Pruebas: {', '.join(nombres)} · Log: `log.csv`\n\n{res.markdown()}\n")
+             f"Puerto: `{a.puerto}` · Pruebas: {', '.join(nombres)}{veces} · Log: `log.csv`\n\n{res.markdown()}\n")
     (carpeta / "resumen.md").write_text(texto, encoding="utf-8")
     print(f"\nResultados en {carpeta}")
     return res

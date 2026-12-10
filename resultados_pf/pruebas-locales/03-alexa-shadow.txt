@@ -1,0 +1,45 @@
+# Skill de Alexa y Device Shadow
+
+Verifica: Intents, vinculacion y el ciclo desired/reported/delta
+Comando: py -B -m unittest tests.test_lambda_integration tests.test_shadow_delta tests.test_lambda_import
+Fecha: 2026-12-10 05:06 UTC
+
+AVISO: estas pruebas necesitan el SDK de Alexa, que no esta instalado
+en esta maquina. No es una falla del codigo: las pruebas no llegaron
+a correr. Para obtener la evidencia:
+
+    pip install -r lambda/requirements.txt
+    py tools\pruebas_pf.py --fase locales
+
+------------------------------------------------------------
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\SAM\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\__main__.py", line 18, in <module>
+    main(module=None)
+    ~~~~^^^^^^^^^^^^^
+  File "C:\Users\SAM\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\main.py", line 103, in __init__
+    self.parseArgs(argv)
+    ~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\SAM\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\main.py", line 142, in parseArgs
+    self.createTests()
+    ~~~~~~~~~~~~~~~~^^
+  File "C:\Users\SAM\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\main.py", line 153, in createTests
+    self.test = self.testLoader.loadTestsFromNames(self.testNames,
+                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+                                                   self.module)
+                                                   ^^^^^^^^^^^^
+  File "C:\Users\SAM\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\loader.py", line 214, in loadTestsFromNames
+    suites = [self.loadTestsFromName(name, module) for name in names]
+              ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "C:\Users\SAM\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\loader.py", line 141, in loadTestsFromName
+    module = __import__(module_name)
+  File "C:\IoT_practica3\IoT_practica3\tests\test_lambda_integration.py", line 21, in <module>
+    preparar_sdk()
+    ~~~~~~~~~~~~^^
+  File "C:\IoT_practica3\IoT_practica3\tests\sdk_alexa.py", line 34, in preparar_sdk
+    ruta = ruta_sdk()
+  File "C:\IoT_practica3\IoT_practica3\tests\sdk_alexa.py", line 29, in ruta_sdk
+    raise unittest.SkipTest(COMO_OBTENERLO)
+unittest.case.SkipTest: falta el ASK SDK: corran `python tools/empaquetar_lambda.py` o `pip install -r lambda/requirements.txt`

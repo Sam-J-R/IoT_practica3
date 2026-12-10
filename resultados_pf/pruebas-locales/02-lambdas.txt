@@ -1,0 +1,55 @@
+# Lambdas con AWS simulado
+
+Verifica: Almacenamiento con seq/arranque, logica R4, supervisor R2/R3 y la Lambda de reportes
+Comando: py -B -m unittest tests.p4.test_almacenamiento tests.p4.test_logica tests.p4.test_supervisor tests.p4.test_lambdas_extra tests.p4.test_reportes
+Fecha: 2026-12-10 05:06 UTC
+
+------------------------------------------------------------
+
+Mensaje descartado: carga.tipo='mojadisima' no es uno de ('ligera', 'media', 'pesada') | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico', 'carga': {'tipo': 'mojadisima', 'id': 1, 'estado': 'secando', 'progreso': 10}}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+.Mensaje descartado: lectura_adc=5000 fuera de rango 0..4095 | evento={'reported': {'lectura_adc': 5000, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico'}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+Mensaje descartado: lectura_adc='alto' fuera de rango 0..4095 | evento={'reported': {'lectura_adc': 'alto', 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico'}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+Mensaje descartado: agua_detectada='si' no es booleano | evento={'reported': {'lectura_adc': 120, 'agua_detectada': 'si', 'posicion': 'expuesto', 'modo': 'automatico'}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+Mensaje descartado: posicion='abierta' no es uno de ('expuesto', 'resguardado') | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'abierta', 'modo': 'automatico'}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+Mensaje descartado: falta thingName | evento={'reported': {'lectura_adc': 10}, 'ts': 1796879204262}
+..........Mensaje descartado: modo='turbo' no es uno de ('manual', 'automatico') | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'turbo'}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+...origen invalido descartado: 'hackeo'
+..Mensaje descartado: seq=0 fuera de rango 1..4294967295 | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico', 'seq': 0, 'arranque': 1}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+Mensaje descartado: seq=-1 fuera de rango 1..4294967295 | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico', 'seq': -1, 'arranque': 1}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+Mensaje descartado: seq='41' fuera de rango 1..4294967295 | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico', 'seq': '41', 'arranque': 1}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+Mensaje descartado: seq=4294967296 fuera de rango 1..4294967295 | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico', 'seq': 4294967296, 'arranque': 1}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+Mensaje descartado: seq=True fuera de rango 1..4294967295 | evento={'reported': {'lectura_adc': 120, 'agua_detectada': False, 'posicion': 'expuesto', 'modo': 'automatico', 'seq': True, 'arranque': 1}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+..Mensaje descartado: nivel_luz=101 fuera de rango 0..100 | evento={'reported': {'lectura_adc': 10, 'nivel_luz': 101}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+Mensaje descartado: nivel_luz='alto' fuera de rango 0..100 | evento={'reported': {'lectura_adc': 10, 'nivel_luz': 'alto'}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+Mensaje descartado: oscuro='si' no es booleano | evento={'reported': {'lectura_adc': 10, 'oscuro': 'si'}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+Mensaje descartado: led='prendido' no es uno de ('encendido', 'apagado') | evento={'reported': {'lectura_adc': 10, 'led': 'prendido'}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+Mensaje descartado: luz_simulada=1 no es booleano | evento={'reported': {'lectura_adc': 10, 'luz_simulada': 1}, 'thingName': 'tendedero-uno', 'ts': 1796879204262}
+....R4: tendedero-uno se movio 7 veces en una hora; espera 15 -> 30 min
+.R4: tendedero-uno se movio 7 veces en una hora; espera 15 -> 30 min
+.....R4: tendedero-uno se movio 7 veces en una hora; espera 150 -> 240 min
+.R4: tendedero-uno se movio 7 veces en una hora; espera 30 -> 60 min
+..R3: tendedero-uno sin reportes desde None
+R3: tendedero-uno sin reportes desde None
+......R3: tendedero-uno sin reportes desde 2026-12-10 04:56:44.389782+00:00
+....Mensaje descartado: el evento no trae reported ni actual | evento={'thingName': 't', 'ts': 1796879204268}
+.....Error al revisar uno
+Traceback (most recent call last):
+  File "C:\IoT_practica3\IoT_practica3\lambda\supervisor\lambda_function.py", line 146, in lambda_handler
+    if revisar_r2(thing, reported_de(thing), ahora):
+                         ~~~~~~~~~~~^^^^^^^
+  File "C:\IoT_practica3\IoT_practica3\lambda\supervisor\lambda_function.py", line 83, in reported_de
+    respuesta = _shadow.get_thing_shadow(thingName=thing)
+  File "C:\Users\SAM\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\mock.py", line 1176, in __call__
+    return self._mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\SAM\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\mock.py", line 1180, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\SAM\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\mock.py", line 1245, in _execute_mock_call
+    raise result
+RuntimeError: sin shadow
+..........................
+----------------------------------------------------------------------
+Ran 72 tests in 1.189s
+
+OK

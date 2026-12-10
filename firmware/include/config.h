@@ -6,7 +6,7 @@ constexpr int PIN_AGUA_ANALOGICO = 34;
 constexpr int PIN_SERVO_PWM = 26;
 // P4: LDR en divisor de tension (detecta la noche, regla R5) y LED con resistencia
 // de 220 ohm (luz para recoger la ropa, solo por voz).
-constexpr int PIN_LDR_ANALOGICO = 35; // ADC1, solo entrada: funciona con Wi-Fi activo.
+constexpr int PIN_LDR_ANALOGICO = 32; // ADC1, solo entrada: funciona con Wi-Fi activo.
 constexpr int PIN_LED = 27;
 constexpr unsigned long INTERVALO_SENSOR_MS = 500;
 // Respaldo periodico. Los cambios de agua o posicion se reportan de inmediato.

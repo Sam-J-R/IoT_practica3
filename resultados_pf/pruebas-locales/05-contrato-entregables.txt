@@ -1,0 +1,144 @@
+# Contrato, plantilla y entregables
+
+Verifica: Coherencia entre firmware, documentacion, reglas IoT, politicas IAM y CloudFormation
+Comando: py -B -m unittest tests.test_static_contract tests.p4.test_entregables tests.p4.test_plantilla tests.test_desplegar_cuenta_propia
+Fecha: 2026-12-10 05:09 UTC
+
+------------------------------------------------------------
+
+......s......................sssssss......usage: python.exe -m unittest [-h] [--desplegar | --eliminar]
+                              [--region REGION] [--thing THING]
+                              [--correo CORREO] [--sin-alexa] [--si]
+python.exe -m unittest: error: --thing debe empezar con 'tendedero-' y usar minúsculas, dígitos y guiones
+.ssss
+----------------------------------------------------------------------
+Ran 47 tests in 0.131s
+
+OK (skipped=12)
+0. Cuenta de AWS
+   cuenta 123456789012
+1. Pila tendedero-base: tablas, política, Thing tendedero-samuel y Lambda de Alexa
+2. Certificado del dispositivo
+3. Registro del Thing en tendedero_dispositivos
+   código de vinculación: 442915
+5. Skill de Alexa (ASK CLI)
+   permiso de la Lambda restringido a la skill
+1. Pila tendedero-base: tablas, política, Thing tendedero-samuel y Lambda de Alexa
+6. firmware/include/secrets.h para la cuenta propia
+   respaldo del actual en secrets.h.equipo.bak; se conservan WiFi y CA
+   secrets.h escrito
+
+Listo. Estado en C:\Users\SAM\AppData\Local\Temp\tmprm_lc1d1\cuenta_propia\estado.json.
+Siguientes pasos:
+  1. Compilar y cargar el firmware (tools/windows/2_cargar_ensayo_y_probar.bat).
+  2. En la consola de Alexa (Test, Development) o en un Echo de la misma cuenta:
+     «abre tendedero inteligente» y luego «vincula mi tendedero con el código 442915».
+  3. python tools/verificar_aws.py --thing tendedero-samuel --funcion tendedero_alexa --politica-iot tendedero-politica-dispositivo --things-prueba
+  4. python tools/probar_lambda.py --funcion tendedero_alexa --codigo 442915 --thing tendedero-samuel
+0. Cuenta de AWS
+  $ aws sts get-caller-identity --region us-east-2
+  $ aws iot describe-endpoint --endpoint-type iot:Data-ATS --region us-east-2
+  $ aws s3 mb s3://tendedero-p4-codigo-ACCOUNT_ID-us-east-2 --region us-east-2
+1. Pila tendedero-base: tablas, política, Thing tendedero-samuel y Lambda de Alexa
+  $ aws cloudformation package --template-file C:\IoT_practica3\IoT_practica3\aws\cloudformation\tendedero-base.yaml --s3-bucket tendedero-p4-codigo-ACCOUNT_ID-us-east-2 --output-template-file C:\Users\SAM\AppData\Local\Temp\tmpldnpzhhe\cuenta_propia\tendedero-base.packaged.yaml --region us-east-2
+  $ aws cloudformation deploy --template-file C:\Users\SAM\AppData\Local\Temp\tmpldnpzhhe\cuenta_propia\tendedero-base.packaged.yaml --stack-name tendedero-base --capabilities CAPABILITY_NAMED_IAM --no-fail-on-empty-changeset --parameter-overrides NombreThing=tendedero-samuel IotEndpoint=<endpoint> --region us-east-2
+2. Certificado del dispositivo
+  $ aws iot create-keys-and-certificate --set-as-active --region us-east-2
+  $ aws iot attach-policy --policy-name tendedero-politica-dispositivo --target <certificateArn> --region us-east-2
+  $ aws iot attach-thing-principal --thing-name tendedero-samuel --principal <certificateArn> --region us-east-2
+3. Registro del Thing en tendedero_dispositivos
+  $ aws dynamodb put-item --table-name tendedero_dispositivos --item {"thingName": {"S": "tendedero-samuel"}, "codigoVinculacion": {"S": "573589"}, "fechaAlta": {"S": "2026-12-10T05:09:13+00:00"}} --region us-east-2
+   código de vinculación: 573589
+5. Skill de Alexa (ASK CLI)
+  $ ask smapi create-skill-for-vendor --manifest file:C:/Users/SAM/AppData/Local/Temp/tmpldnpzhhe/cuenta_propia/skill.json
+  $ ask smapi set-interaction-model --skill-id <skillId> --stage development --locale es-MX --interaction-model file:C:/IoT_practica3/IoT_practica3/alexa/interaction-model-es-MX.json
+  $ ask smapi set-skill-enablement --skill-id <skillId> --stage development
+   permiso de la Lambda restringido a la skill
+1. Pila tendedero-base: tablas, política, Thing tendedero-samuel y Lambda de Alexa
+  $ aws cloudformation package --template-file C:\IoT_practica3\IoT_practica3\aws\cloudformation\tendedero-base.yaml --s3-bucket tendedero-p4-codigo-ACCOUNT_ID-us-east-2 --output-template-file C:\Users\SAM\AppData\Local\Temp\tmpldnpzhhe\cuenta_propia\tendedero-base.packaged.yaml --region us-east-2
+  $ aws cloudformation deploy --template-file C:\Users\SAM\AppData\Local\Temp\tmpldnpzhhe\cuenta_propia\tendedero-base.packaged.yaml --stack-name tendedero-base --capabilities CAPABILITY_NAMED_IAM --no-fail-on-empty-changeset --parameter-overrides NombreThing=tendedero-samuel IotEndpoint=<endpoint> AlexaSkillId=<skillId> --region us-east-2
+6. firmware/include/secrets.h para la cuenta propia
+   respaldo del actual en secrets.h.equipo.bak; se conservan WiFi y CA
+
+Plan solamente: no se llamó a AWS ni a Alexa. Agreguen --desplegar para ejecutarlo.
+0. Cuenta de AWS
+0. Cuenta de AWS
+   cuenta 123456789012
+1. Pila tendedero-base: tablas, política, Thing tendedero-samuel y Lambda de Alexa
+2. Certificado del dispositivo
+3. Registro del Thing en tendedero_dispositivos
+   código de vinculación: 378376
+5. Skill de Alexa (ASK CLI)
+   permiso de la Lambda restringido a la skill
+1. Pila tendedero-base: tablas, política, Thing tendedero-samuel y Lambda de Alexa
+6. firmware/include/secrets.h para la cuenta propia
+   respaldo del actual en secrets.h.equipo.bak; se conservan WiFi y CA
+   secrets.h escrito
+
+Listo. Estado en C:\Users\SAM\AppData\Local\Temp\tmp1y2bagnk\cuenta_propia\estado.json.
+Siguientes pasos:
+  1. Compilar y cargar el firmware (tools/windows/2_cargar_ensayo_y_probar.bat).
+  2. En la consola de Alexa (Test, Development) o en un Echo de la misma cuenta:
+     «abre tendedero inteligente» y luego «vincula mi tendedero con el código 378376».
+  3. python tools/verificar_aws.py --thing tendedero-samuel --funcion tendedero_alexa --politica-iot tendedero-politica-dispositivo --things-prueba
+  4. python tools/probar_lambda.py --funcion tendedero_alexa --codigo 378376 --thing tendedero-samuel
+0. Cuenta de AWS
+   cuenta 123456789012
+1. Pila tendedero-base: tablas, política, Thing tendedero-samuel y Lambda de Alexa
+2. Certificado del dispositivo
+3. Registro del Thing en tendedero_dispositivos
+   código de vinculación: 563832
+5. Skill de Alexa (ASK CLI)
+   permiso de la Lambda restringido a la skill
+1. Pila tendedero-base: tablas, política, Thing tendedero-samuel y Lambda de Alexa
+6. firmware/include/secrets.h para la cuenta propia
+   respaldo del actual en secrets.h.equipo.bak; se conservan WiFi y CA
+   secrets.h escrito
+
+Listo. Estado en C:\Users\SAM\AppData\Local\Temp\tmpoxd4zvhx\cuenta_propia\estado.json.
+Siguientes pasos:
+  1. Compilar y cargar el firmware (tools/windows/2_cargar_ensayo_y_probar.bat).
+  2. En la consola de Alexa (Test, Development) o en un Echo de la misma cuenta:
+     «abre tendedero inteligente» y luego «vincula mi tendedero con el código 563832».
+  3. python tools/verificar_aws.py --thing tendedero-samuel --funcion tendedero_alexa --politica-iot tendedero-politica-dispositivo --things-prueba
+  4. python tools/probar_lambda.py --funcion tendedero_alexa --codigo 563832 --thing tendedero-samuel
+0. Cuenta de AWS
+   cuenta 123456789012
+1. Pila tendedero-base: tablas, política, Thing tendedero-samuel y Lambda de Alexa
+2. Certificado del dispositivo
+   se reutiliza abc
+3. Registro del Thing en tendedero_dispositivos
+   código de vinculación: 563832
+5. Skill de Alexa (ASK CLI)
+   se reutiliza amzn1.ask.skill.prueba
+   permiso de la Lambda restringido a la skill
+1. Pila tendedero-base: tablas, política, Thing tendedero-samuel y Lambda de Alexa
+6. firmware/include/secrets.h para la cuenta propia
+   respaldo del actual en secrets.h.equipo.bak; se conservan WiFi y CA
+   secrets.h escrito
+
+Listo. Estado en C:\Users\SAM\AppData\Local\Temp\tmpoxd4zvhx\cuenta_propia\estado.json.
+Siguientes pasos:
+  1. Compilar y cargar el firmware (tools/windows/2_cargar_ensayo_y_probar.bat).
+  2. En la consola de Alexa (Test, Development) o en un Echo de la misma cuenta:
+     «abre tendedero inteligente» y luego «vincula mi tendedero con el código 563832».
+  3. python tools/verificar_aws.py --thing tendedero-samuel --funcion tendedero_alexa --politica-iot tendedero-politica-dispositivo --things-prueba
+  4. python tools/probar_lambda.py --funcion tendedero_alexa --codigo 563832 --thing tendedero-samuel
+0. Cuenta de AWS
+   cuenta 123456789012
+1. Pila tendedero-base: tablas, política, Thing tendedero-samuel y Lambda de Alexa
+2. Certificado del dispositivo
+3. Registro del Thing en tendedero_dispositivos
+   código de vinculación: 752693
+5. Skill de Alexa: omitida (--sin-alexa)
+6. firmware/include/secrets.h para la cuenta propia
+   respaldo del actual en secrets.h.equipo.bak; se conservan WiFi y CA
+   secrets.h escrito
+
+Listo. Estado en C:\Users\SAM\AppData\Local\Temp\tmppvmgnzoe\cuenta_propia\estado.json.
+Siguientes pasos:
+  1. Compilar y cargar el firmware (tools/windows/2_cargar_ensayo_y_probar.bat).
+  2. En la consola de Alexa (Test, Development) o en un Echo de la misma cuenta:
+     «abre tendedero inteligente» y luego «vincula mi tendedero con el código 752693».
+  3. python tools/verificar_aws.py --thing tendedero-samuel --funcion tendedero_alexa --politica-iot tendedero-politica-dispositivo --things-prueba
+  4. python tools/probar_lambda.py --funcion tendedero_alexa --codigo 752693 --thing tendedero-samuel
